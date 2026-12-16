@@ -117,8 +117,11 @@ export class PlayerController {
       () => { if (this.lease === owner && !this.disposed) { this.lease = null;
         this.publish(outcome === 'idle' ? { phase: 'idle', message: '已暂停，可以继续播放。' } : { phase: 'error', message: '音频停稳失败，请重新播放。' });
       } },
-      () => { if (this.lease === owner && !this.disposed) { this.lease = null;
-        this.publish({ phase: 'error', trackId: null, requestedId: null, failedId: null, message: '音频停稳失败，请重新播放。' });
+      () => { if (this.lease === owner && !this.disposed) {
+        // The no-longer-owned lease cannot authorize a retry or a new play,
+        // but its identity remains available for the user's recovery intent.
+        this.lease = null;
+        this.publish({ phase: 'error', trackId: null, requestedId: null, failedId: owner.id, message: '音频停稳失败，请重新播放。' });
       } },
     );
   }
@@ -153,7 +156,15 @@ export class PlayerController {
     // A successor may join an already-running stop, but never issue a second one.
     if (old && !old.draining) old.draining = this.stop(old, 'idle');
     if (old) old.controller.abort();
-    if (old?.draining) await old.draining;
+    if (old?.draining) {
+      await old.draining;
+      // An unresolved physical stop may be followed by a new start only if
+      // the host has actually settled that stop. Reject the recovery intent
+      // otherwise; never let it authorize an untracked `driver.play()`.
+      const stopFailed = this.lease === owner && this.current.phase === 'error'
+        && this.current.failedId !== null && this.current.failedId === old.id && id === old.id;
+      if (stopFailed) return this.cancelled(actionId);
+    }
     if (this.disposed || controller.signal.aborted || this.lease !== owner) return this.cancelled(actionId);
     if (!track || track.kind !== 'song') {
       this.lease = null;
@@ -206,10 +217,10 @@ export class PlayerController {
     if (seconds >= 35) {
       const owner = this.lease;
       if (owner.draining) return;
+      this.publish({ phase: 'stopping', message: '试听已结束，请选择下一首。' });
       owner.draining = this.stop(owner, 'idle');
       // The expiry is an autonomous timeout, not a second command. Stop ties
       // directly to this lease; close of a fresh physical stop must be observed.
-      this.publish({ phase: 'stopping', message: '试听已结束，请选择下一首。' });
     } else if (Math.floor(seconds) !== this.current.position) {
       this.publish({ position: Math.floor(seconds) });
     }

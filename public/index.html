@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta name="theme-color" content="#18314f">
+  <meta name="description" content="原创像素平台跳跃游戏：三片天空，一场冒险。">
+  <title>云端冒险 · 像素平台游戏</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div class="page-shell">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="云端冒险首页"><span class="brand-mark">★</span><span>云端冒险<small>CLOUD QUEST</small></span></a>
+      <div class="top-actions">
+        <button id="soundButton" class="icon-button" type="button" aria-pressed="false" aria-label="开启音效">♪ 音效：开</button>
+        <button id="pauseButton" class="icon-button" type="button" aria-label="暂停或继续">Ⅱ 暂停</button>
+      </div>
+    </header>
+    <main>
+      <section class="hero-strip" aria-label="游戏简介">
+        <div><span class="eyebrow">一段轻盈又刺激的旅程</span><h1>越过山丘，去往<span>星光城堡。</span></h1></div>
+        <p>三张地图，金币与彩云。每一次跳跃，都离终点更近一步。</p>
+      </section>
+      <section class="game-card" aria-label="游戏区域">
+        <div class="hud">
+          <div class="stat story"><span class="hud-label">关卡</span><strong id="levelLabel">01 / 03 · 向阳草原</strong></div>
+          <div class="stat"><span class="hud-label">得分</span><strong id="scoreLabel">000000</strong></div>
+          <div class="stat"><span class="hud-label">生命</span><strong id="livesLabel" aria-label="生命值">♥ ♥ ♥</strong></div>
+          <div class="stat"><span class="hud-label">连击</span><strong id="comboLabel">×1</strong></div>
+        </div>
+        <div class="viewport-wrap">
+          <canvas id="gameCanvas" width="960" height="540" aria-label="云端冒险游戏画面" tabindex="0"></canvas>
+          <div id="toast" class="toast" role="status" aria-live="polite"></div>
+          <div id="overlay" class="overlay">
+            <div class="overlay-card">
+              <span class="eyebrow" id="overlayEyebrow">CLOUD QUEST</span>
+              <h2 id="overlayTitle">云端冒险</h2>
+              <p id="overlayText">一场没有存档烦恼的小旅程。踩敌人、收金币，在旗杆下抵达下一站。</p>
+              <div class="overlay-actions">
+                <button id="primaryButton" class="primary-button" type="button">开始冒险 <span aria-hidden="true">→</span></button>
+                <button id="secondaryButton" class="secondary-button" type="button" hidden>重新开始</button>
+              </div>
+              <p class="overlay-hint">键盘：← → 移动 · 空格 / ↑ 跳跃 · P 暂停</p>
+            </div>
+          </div>
+          <div class="touch-controls" aria-label="触摸控制">
+            <div class="touch-move"><button data-key="left" type="button" aria-label="向左移动">←</button><button data-key="right" type="button" aria-label="向右移动">→</button></div>
+            <div class="touch-action"><button data-key="jump" type="button" aria-label="跳跃">↑<small>跳跃</small></button></div>
+          </div>
+        </div>
+        <div class="game-footer"><span><kbd>←</kbd><kbd>→</kbd> 移动</span><span><kbd>Space</kbd> / <kbd>↑</kbd> 跳跃</span><span><kbd>P</kbd> 暂停</span><span id="statusLabel" aria-live="polite">准备出发</span></div>
+      </section>
+      <section class="guide-grid" aria-label="玩法提示">
+        <article><span class="number">01</span><h3>轻点慢跳，长按高跳</h3><p>看准空隙再起跳。踩住巡逻的小怪物可以借力弹起，从侧面碰到则扣一条生命。</p></article>
+        <article><span class="number">02</span><h3>收集金币，点亮进度</h3><p>每个关卡有三段路线与隐藏的云上收集区。经过检查点后，下一次失误会从那里重新开始。</p></article>
+        <article><span class="number">03</span><h3>三关之后，星光仍在</h3><p>向阳草原、落日沙丘、星光城堡。每通一关都会保留分数、累计倍率，并解锁下一段旅程。</p></article>
+      </section>
+    </main>
+    <footer class="site-footer"><span>© 2026 CLOUD QUEST · 原创像素冒险</span><span>离线可玩 · 无需登录</span></footer>
+  </div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

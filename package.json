@@ -1,0 +1,16 @@
+{
+  "name": "super-mario-game",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js",
+    "test:browser": "node scripts/browser-smoke.mjs",
+    "build": "node scripts/build.mjs",
+    "preview": "node server.js --dist"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.50.0"
+  }
+}

@@ -1,0 +1,166 @@
+import { byId, type CatalogItem } from './catalog';
+import type { AudioDriver } from '../platform/media';
+
+export interface PlayerProjection {
+  readonly revision: number;
+  readonly phase: 'idle' | 'checking' | 'playing' | 'stopping' | 'error' | 'exhausted';
+  readonly trackId: string | null;
+  readonly requestedId: string | null;
+  readonly position: number;
+  readonly volume: number;
+  readonly muted: boolean;
+  readonly message: string;
+  /** A definite adapter refusal or resource failure, as distinct from pendingStop. */
+  readonly failedId: string | null;
+  readonly requestId: string;
+  readonly actionId: string;
+}
+export type PlayerIntent =
+  | { type: 'start'; trackId: string }
+  | { type: 'toggle' }
+  | { type: 'seek'; seconds: number }
+  | { type: 'volume'; value: number }
+  | { type: 'mute' };
+export interface PlayerReceipt {
+  readonly actionId: string;
+  readonly kind: 'player';
+  readonly version: number;
+  readonly result: 'accepted' | 'no-change' | 'rejected';
+  readonly reason?: string;
+  readonly projection: PlayerProjection;
+}
+
+const initial = (): PlayerProjection => ({
+  revision: 0, phase: 'idle', trackId: null, requestedId: null, position: 0, volume: 0.65,
+  muted: false, message: '选择一首音乐，从这一秒开始。', failedId: null, requestId: '', actionId: '',
+});
+const actionSequence = (id: string) => Number(id.slice(id.lastIndexOf('-') + 1));
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+
+/** Exclusive playback. Every new request invalidates older responses, including stop responses. */
+export class PlayerController {
+  private current = initial();
+  private sequence = 0;
+  // Capture the independent pause fence; receipt ids serialize through the shared counter.
+  private active = 0;
+  private removal: Promise<void> = Promise.resolve();
+  private readonly listeners = new Set<() => void>();
+  readonly driver: AudioDriver;
+  constructor(driver: AudioDriver) { this.driver = driver; }
+  snapshot = (): PlayerProjection => this.current;
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  };
+  private publish(update: Partial<PlayerProjection>, actionId = this.current.actionId): void {
+    this.current = { ...this.current, ...update, revision: this.current.revision + 1, actionId };
+    for (const listener of [...this.listeners]) listener();
+  }
+  private receipt(actionId: string, result: PlayerReceipt['result'], reason?: string): PlayerReceipt {
+    return { actionId, kind: 'player', version: this.current.revision, result, ...(reason ? { reason } : {}), projection: this.current };
+  }
+  async dispatch(intent: PlayerIntent): Promise<PlayerReceipt> {
+    const actionId = `player-${++this.sequence}`;
+    if (intent.type === 'volume') {
+      if (!Number.isFinite(intent.value) || intent.value < 0 || intent.value > 1) {
+        return this.receipt(actionId, 'rejected', '音量需在 0–100% 之间');
+      }
+      const value = clamp(intent.value, 0, 1);
+      if (value === this.current.volume) return this.receipt(actionId, 'no-change');
+      this.driver.setVolume(value);
+      this.publish({ volume: value }, actionId);
+      return this.receipt(actionId, 'accepted');
+    }
+    if (intent.type === 'mute') {
+      this.driver.setMuted(!this.current.muted);
+      this.publish({ muted: !this.current.muted }, actionId);
+      return this.receipt(actionId, 'accepted');
+    }
+    if (intent.type === 'seek') {
+      if (this.current.phase !== 'playing' && this.current.phase !== 'idle') return this.receipt(actionId, 'rejected', '请先播放音乐');
+      if (!Number.isFinite(intent.seconds) || intent.seconds < 0) return this.receipt(actionId, 'rejected', '请选择有效时间');
+      const seconds = clamp(Math.round(intent.seconds), 0, 35);
+      if (this.current.phase === 'playing') {
+        try { await this.driver.setTime(seconds); } catch (error) {
+          if (this.active === this.sequence) return this.receipt(actionId, 'rejected', error instanceof Error ? error.message : '跳转未完成');
+        }
+      }
+      this.publish({ position: seconds }, actionId);
+      return this.receipt(actionId, 'accepted');
+    }
+    if (intent.type === 'toggle') {
+      if (this.current.phase === 'playing') {
+        this.active = this.sequence = actionSequence(actionId);
+        this.driver.cancel();
+        this.publish({ phase: 'stopping', message: '正在暂停…' }, actionId);
+        try { await this.driver.pause(); } catch { /* cancellation is judged by the active operation */ }
+        if (this.active !== this.sequence) return this.receipt(actionId, 'rejected', '操作已被新的播放请求取代');
+        this.publish({ phase: 'idle', message: '已暂停，可以继续播放。' }, actionId);
+        return this.receipt(actionId, 'accepted');
+      }
+      if (this.current.trackId && this.current.phase === 'idle') return this.start(this.current.trackId, false);
+      return this.receipt(actionId, 'no-change', '尚未选择音乐');
+    }
+    if (this.current.phase === 'exhausted') {
+      // A new output needs a release/recreation boundary, not an unbounded restart.
+      this.publish({ phase: 'checking', requestedId: intent.trackId, failedId: null, message: '正在重新准备音频…' });
+      try { await this.driver.dispose(); this.removal = Promise.resolve(); } catch { /* adapter owns disposal */ }
+      this.active = this.sequence;
+    }
+    return this.start(intent.trackId, true);
+  }
+
+  private async start(id: string, explicit: boolean): Promise<PlayerReceipt> {
+    const actionId = `player-${this.sequence}`;
+    const track: CatalogItem | undefined = byId(id);
+    if (!track) {
+      this.publish({ phase: 'error', requestedId: id, failedId: id, message: '资源不可用，请重新选择。' });
+      return this.receipt(actionId, 'rejected', '未知的音乐资源');
+    }
+        if (track.kind !== 'song') return this.receipt(actionId, 'no-change', '这是歌单，请选择其中一首歌曲');
+    this.driver.cancel();
+    const token = this.sequence;
+    this.active = token;
+    this.publish({
+      phase: 'stopping', requestedId: id,
+      ...(explicit && this.current.trackId !== id ? { position: 0 } : {}),
+      message: '正在切换至新音频…', failedId: null,
+    });
+    await this.removal;
+    if (this.active !== this.sequence) return this.receipt(actionId, 'rejected', '操作已取消');
+    this.publish({ phase: 'checking' });
+    try {
+      const status = await this.driver.state();
+      if (this.active !== this.sequence) return this.receipt(actionId, 'rejected', '操作已取消');
+      if (status === 'error') throw new Error('音频后端不可用');
+      await this.driver.play(this.current.position);
+      if (this.active !== this.sequence) return this.receipt(actionId, 'rejected', '操作已取消');
+      this.publish({ phase: 'playing', trackId: id, requestedId: null, message: '正在播放', failedId: null });
+      return this.receipt(actionId, 'accepted');
+    } catch (error) {
+      if (this.active !== this.sequence) return this.receipt(actionId, 'rejected', '操作已取消');
+      this.publish({
+        phase: 'error', trackId: null, requestedId: null, failedId: id,
+        message: `${error instanceof Error ? error.message : '音频未能开始'}。可以重试或返回选择。`,
+      });
+      return this.receipt(actionId, 'rejected', error instanceof Error ? error.message : '音频未能开始');
+    }
+  }
+  /** At 00:36 the last cue is a definite end, not a new loop or an invented next track. */
+  elapsed(seconds: number): void {
+    const token = this.sequence;
+    if (!Number.isFinite(seconds) || seconds < 0 || this.current.phase !== 'playing') return;
+    if (token !== this.active) return;
+    if (seconds >= 36) {
+      this.driver.cancel();
+      this.publish({ phase: 'idle', position: 35, message: '这段音频已播放完毕，可以重新试听。' });
+    } else {
+      this.publish({ position: Math.floor(seconds) });
+    }
+  }
+  dispose(): void {
+    this.sequence++; this.active = this.sequence; this.driver.dispose(); this.listeners.clear();
+  }
+}
+
+export const formatTime = (seconds: number) => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;

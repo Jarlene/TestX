@@ -1,5 +1,10 @@
 node_modules/
-.DS_Store
 dist/
-test-results/
+.vite/
+*.tsbuildinfo
 playwright-report/
+test-results/
+artifacts/
+.env
+.env.*
+!.env.example

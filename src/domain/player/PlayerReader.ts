@@ -1,82 +1,74 @@
 import type { PlayerProjection, PlayerReceipt } from '../player';
 
-/** Read visibility is a checked integer generation, independent of receipt origin. */
+/** Checked generation token; it fences commands, it does not attest a physical effect. */
 export type ProjectionToken = { readonly revision: number; readonly epoch: number };
 const shape = (p: unknown): p is PlayerProjection => {
   if (!p || typeof p !== 'object') return false;
-  const record = p as Record<string, unknown>;
-  return Number.isSafeInteger(record.revision) && (record.revision as number) >= 0
-    && ['idle', 'checking', 'playing', 'stopping', 'error', 'exhausted'].includes(record.phase as string)
-    && typeof record.actionId === 'string'
-    && (record.trackId === null || typeof record.trackId === 'string');
+  const r = p as Record<string, unknown>;
+  return Number.isSafeInteger(r.revision) && (r.revision as number) >= 0
+    && ['idle', 'checking', 'playing', 'stopping', 'error', 'exhausted'].includes(r.phase as string)
+    && typeof r.actionId === 'string' && typeof r.message === 'string'
+    && (r.trackId === null || typeof r.trackId === 'string')
+    && Number.isFinite(r.position) && Number.isFinite(r.volume) && typeof r.muted === 'boolean';
 };
-/**
- * Publishes immutable read snapshots on a single monotonic generation.
- * Receipts are immutable records of original controller results. A committed
- * receipt returns the same record, never a synthesized result. At a fence,
- * an earlier receipt has no future visibility; its original result remains in
- * the log with its original version. UI reads never use a receipt as a token.
- */
+/** Original receipt publication and a monotone immutable read model. */
 export class PlayerReader {
   private current: PlayerProjection;
   private receipts: PlayerReceipt[] = [];
-  private readonly listeners = new Set<() => void>();
+  private delivered = new WeakSet<PlayerReceipt>();
+  private listeners = new Set<() => void>();
   private epoch = 0;
+  private stopped = false;
   constructor(initial: PlayerProjection) {
-
-    if (!shape(initial)) throw new Error('无效的初始投影');
-
+    if (!shape(initial)) throw new Error('Invalid player projection');
     this.current = initial;
-
   }
-
   snapshot = (): PlayerProjection => this.current;
-
+  publicSnapshot = (): PlayerProjection => this.current;
+  /** UI subscriptions receive a stable value; it never creates objects per read. */
+  renderSnapshot = this.snapshot;
+  live = this.snapshot;
   stateToken = (): ProjectionToken => Object.freeze({ revision: this.current.revision, epoch: this.epoch });
-
-  receiptLog = (): readonly PlayerReceipt[] => this.receipts;
-
+  receiptLog = (): readonly PlayerReceipt[] => Object.freeze([...this.receipts]);
+  /** A response's projection is separate from the original receipt and from the live read. */
+  publicReceipt = (receipt: PlayerReceipt): PlayerReceipt => this.receipts.includes(receipt)
+    ? Object.freeze({ ...receipt, projection: Object.freeze({ ...receipt.projection }) }) : receipt;
   subscribe = (listener: () => void): (() => void) => {
-
+    if (this.stopped) return () => {};
     this.listeners.add(listener);
-
-    return () => this.listeners.delete(listener);
-
+    return () => { this.listeners.delete(listener); };
   };
-
-  private next(projection: PlayerProjection): void {
-
-    if (!shape(projection) || projection.revision <= this.current.revision) return;
-
+  private notify() { for (const listener of [...this.listeners]) listener(); }
+  private next(projection: PlayerProjection): boolean {
+    if (this.stopped || !shape(projection)) return false;
+    if (projection.revision < this.current.revision) return false;
     this.current = projection;
-
+    if (projection.revision === this.tokenRevision) return true;
+    this.tokenRevision = projection.revision;
     this.epoch++;
-    for (const listener of [...this.listeners]) listener();
+    this.notify();
+    return true;
   }
-  /** Provider-only pending projection preview. It has no receipt and never replaces one. */
+  private tokenRevision = 0;
   preview(projection: PlayerProjection): void { this.next(projection); }
-  /** Record only the original final projection, and only once in this Reader. */
-  private readonly delivered = new WeakSet<PlayerReceipt>();
   async publish(before: ProjectionToken, action: Promise<PlayerReceipt>): Promise<PlayerReceipt> {
     const receipt = await action;
     if (!shape(receipt.projection) || receipt.kind !== 'player'
       || typeof receipt.actionId !== 'string' || !['accepted', 'no-change', 'rejected'].includes(receipt.result)
       || receipt.version !== receipt.projection.revision || receipt.actionId !== receipt.projection.actionId) {
-      throw new Error('无效的播放器回执');
+      throw new Error('Invalid player receipt');
     }
-    if (this.delivered.has(receipt)) throw new Error('同一条回执不能重复交付');
-    if (before.revision > receipt.projection.revision) return receipt;
+    if (this.delivered.has(receipt)) throw new Error('Duplicate player receipt');
+    if (this.stopped || before.revision > receipt.projection.revision) return receipt;
     this.delivered.add(receipt);
-    if (before.revision === receipt.projection.revision && before.epoch !== this.epoch) {
-      // A stale fence: publish no verdict from this attempt. Its real original receipt
-      // is returned to its original caller, with identity and revision intact.
-      return receipt;
-    }
-    // A concurrent gesture may advance the live projection before this original receipt settles.
-    // Record it in its own version; it never reverts the live read.
+    if (before.revision === receipt.projection.revision && before.epoch !== this.epoch) return receipt;
     this.receipts = [...this.receipts, receipt];
+    this.next(receipt.projection);
     return receipt;
   }
-  /** Deliberately not hooked to component unmount: model disposal owns resource disposal. */
-  dispose(): void { this.receipts = []; this.listeners.clear(); }
+  dispose(): void {
+    this.stopped = true;
+    this.current = Object.freeze({ ...this.current, phase: 'idle', message: 'Invalid player receipt', revision: this.current.revision + 1, actionId: '' });
+    this.receipts = []; this.listeners.clear();
+  }
 }

@@ -1,21 +1,25 @@
-import { createContext, useContext, useRef } from 'react';
+import { createContext, useContext, useEffect, useRef } from 'react';
 import type { PropsWithChildren } from 'react';
-import { PlayerController } from '../domain/player';
+import { PlayerController, playerBoundary } from '../domain/player';
 import { PlayerReader } from '../domain/player/PlayerReader';
-import { PlaybackCommands } from './commands';
+import { PlaybackCommands, PlaybackProjectionPort } from './commands';
 import { CollectionController } from '../domain/collection';
 import { SilentFallback, SynthDriver, type AudioDriver } from '../platform/media';
+import type { PlayerIntent } from '../domain/player';
 
-export type Session = { driver: AudioDriver; player: PlayerController | null; reader?: PlayerReader };
+export type Session = { player: PlayerController; reader?: PlayerReader; collection: CollectionController };
 // Test cleanup may call resetSessions between independent cases (never in app code).
-let sessions = new Map<string, Session>();
-export const resetSession = (tab: string) => { const session = sessions.get(tab); if (!session) return; session.player?.dispose(); sessions.delete(tab); };
+const sessions = new Map<string, Session>();
+export const resetSession = async (tab: string) => { sessions.get(tab)?.reader?.dispose(); sessions.delete(tab); await playerBoundary.release(tab); };
 const storage = { read: () => window.localStorage.getItem('echo-music:v1'), write: (value: string) => {
   try { window.localStorage.setItem('echo-music:v1', value); return true; } catch { return false; }
 } };
 
-export interface Services { player: PlayerController; reader: PlayerReader; commands: PlaybackCommands; collection: CollectionController; }
+export interface PlaybackPort { release?(): Promise<void>; dispatch(intent: PlayerIntent): Promise<import('../domain/player').PlayerReceipt>; read(): ReturnType<PlaybackProjectionPort['read']>; projection(): ReturnType<PlayerReader['snapshot']>; collectionState?(): ReturnType<CollectionController['snapshot']>; }
+export interface Services extends PlaybackServices { release(): Promise<void>; collection: CollectionController; }
 export const ServicesContext = createContext<Services | null>(null);
+export type PlaybackServices = { player: PlayerController; reader: PlayerReader; commands: PlaybackCommands; playback: PlaybackPort };
+export const PlaybackContext = createContext<PlaybackServices | null>(null);
 /** App-private mounting seam; not exported through the production barrel or public control API. */
 let mountObserver: ((services: Services) => void) | null = null;
 export function observeProviders(observer: ((services: Services) => void) | null) { mountObserver = observer; }
@@ -25,26 +29,39 @@ export function useServices(): Services {
   return services;
 }
 export function MusicProviders({ children }: PropsWithChildren) {
-  const ref = useRef<{ services: Services; unsubscribe: () => void }>(null);
+  const ref = useRef<{ services: Services; unsubscribe: () => void; release(): Promise<void> }>(null);
   if (!ref.current) {
     const tab = window.name;
     const recycled = tab ? sessions.get(tab) : undefined;
     const synth = !!(window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext);
-    const owned = recycled?.player && (!recycled.reader || recycled.player.snapshot().phase === 'playing' || recycled.player.snapshot().phase === 'stopping' || recycled.player.snapshot().phase === 'checking') ? recycled : undefined;
-    let session: Session = { driver: owned?.driver ?? (synth ? new SynthDriver() : new SilentFallback()), player: owned?.player ?? null };
+    // Player ownership belongs to the tab host, not to a transient surface or a React layout effect.
+    const freshCollection = new CollectionController(storage);
+    const live: { player: PlayerController; collection: CollectionController } = recycled ? playerBoundary.get(tab, () => ({ player: recycled.player, driver: recycled.player.driver, collection: recycled.collection })) as { player: PlayerController; collection: CollectionController } :
+      playerBoundary.get(tab, () => { const driver: AudioDriver = synth ? new SynthDriver() : new SilentFallback(); return { player: new PlayerController(driver), driver, collection: freshCollection }; }) as { player: PlayerController; collection: CollectionController };
+    const collection = live.collection as CollectionController;
+    const session: Session = { player: live.player, collection, ...(recycled ? { reader: recycled.reader } : {}) };
     if (tab) sessions.set(tab, session);
-    const player = session.player ?? (session.player = new PlayerController(session.driver));
+    const player = live.player;
     // Reader ownership follows this React mount; a remount starts with no old
     // receipts. The tab-scoped backend/controller retain their live slot.
     const reader = new PlayerReader(player.snapshot());
-    const commands = new PlaybackCommands({ dispatch: (intent, before = reader.stateToken()) => reader.publish(before, player.dispatch(intent, before)) });
+    const port = new PlaybackProjectionPort(player, reader);
+    const commands = new PlaybackCommands(port);
+    const playback: PlaybackPort & { release(): Promise<void> } = {
+      dispatch: (intent: PlayerIntent) => commands.dispatch(intent),
+      read: () => port.read(),
+      projection: reader.snapshot,
+      collectionState: collection.snapshot,
+      release: () => release(),
+    };
     session.reader = reader;
-    const services = { player, reader, commands, collection: new CollectionController(storage) };
     const unsubscribe = player.subscribe(() => reader.preview(player.snapshot()));
+    const release = async () => { reader.dispose(); unsubscribe(); sessions.get(tab)?.reader?.dispose(); sessions.delete(tab); await playerBoundary.release(tab); };
+
     reader.preview(player.snapshot());
-    ref.current = { services, unsubscribe }; mountObserver?.(services);
+    const services: Services = { player, reader, commands, playback, collection, release };
+    ref.current = { services, release, unsubscribe }; mountObserver?.(services);
   }
-  // Provider lifetime does not own command completion. PlayerController.dispose
-  // is the explicit ownership boundary, invoked by host teardown.
+  useEffect(() => () => { void ref.current?.release().catch(() => {}); }, []);
   return <ServicesContext.Provider value={ref.current.services}>{children}</ServicesContext.Provider>;
 }

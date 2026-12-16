@@ -2,7 +2,6 @@ import { Icon } from './Icons';
 import type { Route } from '../app/router';
 import { routeHash } from '../app/router';
 import { useServices } from '../app/services';
-import { useSyncExternalStore } from 'react';
 
 const primary: { page: Route['page']; name: string; icon: 'compass' | 'broadcast' | 'music' | 'heart'; text: string }[] = [
   { page: 'home', name: '发现音乐', icon: 'compass', text: '发现音乐，听见好心情' },
@@ -16,8 +15,7 @@ const secondary: { page: Route['page']; name: string; icon: string; text: string
   { page: 'artists', name: '歌手', icon: '♙', text: '与音乐人再次相遇' },
 ];
 export function Sidebar({ route, close, login, qr }: { route: Route; close: () => void; login: () => void; qr: () => void }) {
-  const collection = useServices().collection;
-  const library = useSyncExternalStore(collection.subscribe, collection.snapshot);
+  const library = useServices().collection.snapshot();
   return (
     <aside className="sidebar" aria-label="音乐导航">
       <a className="logo" href="#/" aria-label="回声音乐，首页" onClick={close}><span className="logo-mark"><Icon name="music" size={29} strokeWidth={2}/></span><span><b>回声音乐</b><span className="logo-latin">ECHO MUSIC</span></span></a>

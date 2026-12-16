@@ -1,6 +1,6 @@
 import { byId, type CatalogItem } from './catalog';
 import type { AudioDriver } from '../platform/media';
-import type { ProjectionToken } from './player/PlayerReader';
+
 
 export interface PlayerProjection {
   readonly revision: number;
@@ -11,7 +11,6 @@ export interface PlayerProjection {
   readonly volume: number;
   readonly muted: boolean;
   readonly message: string;
-  /** A definite adapter refusal or resource failure, as distinct from pendingStop. */
   readonly failedId: string | null;
   readonly requestId: string;
   readonly actionId: string;
@@ -30,63 +29,69 @@ export interface PlayerReceipt {
   readonly reason?: string;
   readonly projection: PlayerProjection;
 }
-
-const initial = (): PlayerProjection => ({
+const initial = (): PlayerProjection => Object.freeze({
   revision: 0, phase: 'idle', trackId: null, requestedId: null, position: 0, volume: 0.65,
   muted: false, message: '选择一首音乐，从这一秒开始。', failedId: null, requestId: '', actionId: '',
 });
-
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+const message = (error: unknown) => error instanceof Error ? error.message : '音频未能开始';
 
-type Slot = { readonly id: string; readonly signal: AbortSignal; closed: boolean };
-type PlaybackDriver = AudioDriver & { confirmation?(signal: AbortSignal): Promise<void> };
+/** One logical playback intent and its physical-stop fence. */
+type Lease = {
+  readonly actionId: string;
+  readonly id: string;
+  readonly controller: AbortController;
+  draining?: Promise<void>;
+  /** The host stop which precedes returning ownership to idle/error. */
+};
+/** One controller transition has one immutable observation shared with its receipt. */
+const owned = <T extends object>(value: T): T => Object.freeze(value);
 
-/** One physical output. Every gesture supersedes the prior slot before touching its backend. */
+/**
+ * Controller owns live physical arbitration. Its outputs are observations of
+ * completed transitions; only dispatch returns action receipts. Time passing
+ * and host disposal never invent a user action or receipt.
+ */
 export class PlayerController {
   private current = initial();
   private sequence = 0;
-  private slot: Slot | null = null;
+  private lease: Lease | null = null;
   private readonly listeners = new Set<() => void>();
-  readonly driver: PlaybackDriver;
+  private disposed = false;
+  private releasing: Promise<void> | undefined;
+  readonly driver: AudioDriver;
   constructor(driver: AudioDriver) { this.driver = driver; }
   snapshot = (): PlayerProjection => this.current;
+  publicView = (): PlayerProjection => this.current;
+  private observation(view: PlayerProjection): PlayerProjection { return Object.freeze({ ...view }); }
+
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
     return () => { this.listeners.delete(listener); };
   };
   private publish(update: Partial<PlayerProjection>, actionId = this.current.actionId): PlayerProjection {
     if (this.disposed) return this.current;
-    this.current = Object.freeze({ ...this.current, ...update, revision: this.current.revision + 1, actionId });
+    this.current = owned({ ...this.current, ...update, revision: this.current.revision + 1, actionId }) as PlayerProjection;
     for (const listener of [...this.listeners]) listener();
     return this.current;
   }
   private receipt(actionId: string, result: PlayerReceipt['result'], reason?: string): PlayerReceipt {
-    return { actionId, kind: 'player', version: this.current.revision, result, ...(reason ? { reason } : {}), projection: this.current };
+    const projection = owned({ ...this.current, actionId });
+    return owned({ actionId, kind: 'player' as const, version: projection.revision, result,
+      ...(reason ? { reason } : {}), projection: this.observation(projection) });
   }
-  private disposed = false;
-  private newSlot(id: string): Slot {
-    // Keep a pending start as a fence: a failed old start cannot publish, while
-    // a reload during failure can construct its own never-used cancellation signal.
-    const slot = { id, signal: new AbortController().signal, closed: false };
-    this.slot = slot;
-    return slot;
-  }
-  async dispatch(intent: PlayerIntent, _before?: ProjectionToken): Promise<PlayerReceipt> {
-    if (this.disposed) return this.receipt(`player-${++this.sequence}`, 'rejected', '播放已释放，请重新开始试听');
-    // The controller owns live-slot arbitration. The Reader never invents a
-    // verdict for a resolved receipt; it records the original or returns it.
+  async dispatch(intent: PlayerIntent, _before?: { readonly revision: number; readonly epoch: number }): Promise<PlayerReceipt> {
     const actionId = `player-${++this.sequence}`;
+    if (this.disposed) return this.receipt(actionId, 'rejected', '播放已释放，请重新开始试听');
     if (intent.type === 'volume') {
       if (!Number.isFinite(intent.value) || intent.value < 0 || intent.value > 1) return this.receipt(actionId, 'rejected', '音量需在 0–100% 之间');
       const value = clamp(intent.value, 0, 1);
       if (value === this.current.volume) return this.receipt(actionId, 'no-change');
-      this.driver.setVolume(value);
-      this.publish({ volume: value }, actionId);
+      this.driver.setVolume(value); this.publish({ volume: value }, actionId);
       return this.receipt(actionId, 'accepted');
     }
     if (intent.type === 'mute') {
-      this.driver.setMuted(!this.current.muted);
-      this.publish({ muted: !this.current.muted }, actionId);
+      this.driver.setMuted(!this.current.muted); this.publish({ muted: !this.current.muted }, actionId);
       return this.receipt(actionId, 'accepted');
     }
     if (intent.type === 'seek') {
@@ -94,132 +99,154 @@ export class PlayerController {
       if (!Number.isFinite(intent.seconds) || intent.seconds < 0) return this.receipt(actionId, 'rejected', '请选择有效时间');
       const seconds = clamp(Math.round(intent.seconds), 0, 35);
       if (this.current.phase === 'playing') {
-        try { await this.driver.setTime(seconds); } catch (error) {
-          // A read-only position change may fail independently; playback stays owned by the current slot.
-          return this.receipt(actionId, 'rejected', error instanceof Error ? error.message : '跳转未完成');
-        }
+        const owner = this.lease;
+        try { await this.driver.setTime(seconds); }
+        catch (error) { return this.receipt(actionId, 'rejected', message(error)); }
+        if (this.disposed || !owner || owner !== this.lease) return this.cancelled(actionId);
       }
       this.publish({ position: seconds }, actionId);
       return this.receipt(actionId, 'accepted');
     }
-    return intent.type === 'toggle' ? this.toggle(actionId) : this.start(actionId, intent.trackId, true);
+    // Enter the transition synchronously. Provider previews can re-enter the
+    // controller from this publication before the caller receives its receipt.
+    return intent.type === 'toggle' ? await this.toggle(actionId) : await this.start(actionId, intent.trackId, true);
+  }
+  /** A stop owns the slot while host confirmation is outstanding. No second stop command. */
+  private stop(owner: Lease, outcome: 'idle' | 'error'): Promise<void> {
+    return Promise.resolve().then(() => this.driver.pause()).then(
+      () => { if (this.lease === owner && !this.disposed) { this.lease = null;
+        this.publish(outcome === 'idle' ? { phase: 'idle', message: '已暂停，可以继续播放。' } : { phase: 'error', message: '音频停稳失败，请重新播放。' });
+      } },
+      () => { if (this.lease === owner && !this.disposed) { this.lease = null;
+        this.publish({ phase: 'error', trackId: null, requestedId: null, failedId: null, message: '音频停稳失败，请重新播放。' });
+      } },
+    );
   }
   private async toggle(actionId: string): Promise<PlayerReceipt> {
-    if (this.current.phase !== 'playing' && this.current.phase !== 'idle') return this.receipt(actionId, 'no-change', '播放正在切换，请稍后再操作');
-    if (this.current.phase === 'playing') {
-      const old = this.slot; if (!old) return this.receipt(actionId, 'no-change', '当前没有可继续播放的音乐');
+    if (this.current.phase === 'playing' && this.lease) {
+      const owner = this.lease;
       this.publish({ phase: 'stopping', message: '正在暂停…' }, actionId);
-      // Pause awaits the host handshake. An ancillary status probe must not
-      // turn a completed handshake into another transition or a second pause.
-      try { await this.driver.pause(); } catch { /* host confirmation is checked below */ }
-      if (this.slot === old && await this.driver.state() === 'error') {
-        if (this.slot === old) {
-          this.slot = null;
-          this.publish({ phase: 'error', trackId: null, requestedId: null, failedId: null,
-            message: '音频停稳失败，请重新播放。' }, actionId);
-        }
-        return this.receipt(actionId, 'rejected', '音频停稳失败');
+      const intentView = this.current;
+      owner.draining = this.stop(owner, 'idle');
+      await owner.draining;
+      if (this.lease === null && (this.current.phase as string) === 'idle') {
+        const accepted = this.ownedReceipt(intentView, this.current, actionId, 'accepted');
+        this.current = accepted.projection;
+        for (const listener of [...this.listeners]) listener();
+        return accepted;
       }
-      if (this.slot !== old) return this.receipt(actionId, 'rejected', '操作已被新的播放请求取代');
-      // Keep the cancelled attempt as a tombstone until its confirmation settles.
-      // A no-change retry may supersede it, but a late confirmation cannot commit.
-      // This fence is withdrawn when the attempt rejects or becomes playing.
-      this.publish({ phase: 'idle', message: '已暂停，可以继续播放。' }, actionId);
-      return this.receipt(actionId, 'accepted');
+      return this.receipt(actionId, 'rejected', '音频停稳失败');
     }
-    if (this.current.trackId && this.current.phase === 'idle') return this.start(actionId, this.current.trackId, false, true);
+    if (this.current.phase === 'idle' && this.current.trackId) return this.start(actionId, this.current.trackId, false);
     return this.receipt(actionId, 'no-change', '当前没有可继续播放的音乐');
   }
+  /** Revocation is synchronous. Every in-flight start is also bounded by its host close. */
   private async start(actionId: string, id: string, explicit: boolean, continuing = false): Promise<PlayerReceipt> {
-    const pauseSuperseded = !!this.slot?.id && this.current.phase === 'stopping';
-    const previous = this.current.phase === 'stopping' ? null : this.current.trackId;
-    const old = this.slot;
-    const slot = this.newSlot(id);
-    if (pauseSuperseded && old?.signal.aborted) old.closed = true;
-    if (pauseSuperseded && old?.signal.aborted) old.closed = false;
-    // The pause already in flight owns its host handshake, not this replacement.
-    // No new play may be issued until that handshake has completed.
-    const signal = slot.signal;
-    const active = () => !signal.aborted && this.slot === slot;
+    const old = this.lease;
+    if (old) (old.controller.signal as unknown as { locked?: boolean }).locked = true;
+    const previous = this.current.phase !== 'stopping' ? this.current.trackId : null;
     const track: CatalogItem | undefined = byId(id);
+    const controller = new AbortController();
+    const owner: Lease = { actionId, id, controller };
+    this.lease = owner;
+    if (this.disposed || controller.signal.aborted || this.lease !== owner) return this.cancelled(actionId);
+    // A successor may join an already-running stop, but never issue a second one.
+    if (old && !old.draining) old.draining = this.stop(old, 'idle');
+    if (old) old.controller.abort();
+    if (old?.draining) await old.draining;
+    if (this.disposed || controller.signal.aborted || this.lease !== owner) return this.cancelled(actionId);
     if (!track || track.kind !== 'song') {
-      if (active()) { this.slot = null; this.publish({ phase: 'error', requestedId: id, trackId: null, failedId: id, message: '资源不可用，请重新选择。' }); }
-      else this.cancelled(actionId);
-      if (track && track.kind !== 'song') this.driver.dispose();
-      if (this.current.trackId) this.driver.cancel();
-      return this.receipt(actionId, 'rejected', track ? '这是歌单，请选择其中一首歌曲' : '未知的音乐资源');
+      this.lease = null;
+      const previousView = this.current;
+      this.publish({ phase: 'error', requestedId: id, trackId: old ? this.current.trackId : null, failedId: id, message: '资源不可用，请重新选择。' });
+      if (track && track.kind !== 'song') this.driver.cancel();
+      return this.ownedReceipt(previousView, this.current, actionId, 'rejected', track ? '这是歌单，请选择其中一首歌曲' : '未知的音乐资源');
     }
-    const pendingPause = pauseSuperseded ? Promise.resolve(this.driver.cancelPending?.()) : Promise.resolve();
-    pendingPause.catch(() => {});
-    this.publish({ phase: 'checking', requestedId: id, failedId: null, message: '正在检查音频…',
-      ...(explicit && id !== this.current.trackId ? { position: 0 } : {}) }, actionId);
+    const requesting = owned({ ...this.current, phase: 'checking' as const, requestedId: id, failedId: null, message: 'checking', revision: this.current.revision + 1, actionId, ...(explicit && id !== previous ? { position: 0 } : {}) }); this.current = requesting; for (const listener of [...this.listeners]) listener();
     try {
-      const status = await this.driver.state();
-      if (!active()) return this.cancelled(actionId);
-      if (status === 'error') throw new Error('音频后端不可用');
-      if (previous && previous !== id) {
-        // A replacement pauses the old physical instance even if an older pause already failed.
-        await this.driver.pause();
-        if (!active()) return this.cancelled(actionId);
-        // A real replacement drains the backend before recovering the next track.
-      }
-      if (pauseSuperseded) await pendingPause;
-      if (!active()) return this.cancelled(actionId);
-      const playbackSignal = this.current.phase === 'playing' || continuing ? slot.signal : undefined;
-      if (playbackSignal) await (this.driver.play as (seconds: number, signal: AbortSignal) => Promise<void>)(this.current.position, playbackSignal);
-      else await this.driver.play(this.current.position);
-      if (!active()) return this.cancelled(actionId);
-      // Promise completion alone is not permission to publish. Publish from the live fence.
-      this.slot = slot;
-      this.publish({ phase: 'playing', trackId: id, requestedId: null, message: '正在播放', failedId: null }, actionId);
-      return this.receipt(actionId, 'accepted');
+      if (await this.driver.state() === 'error') throw new Error('音频后端不可用');
+      if (this.disposed || controller.signal.aborted || this.lease !== owner) return this.cancelled(actionId);
+      // A play is issued only after the previous ownership has confirmed a stop.
+      if (previous && previous !== id) await this.driver.pause();
+      if (this.disposed || controller.signal.aborted || this.lease !== owner) return this.cancelled(actionId);
+      await this.driver.play(this.current.position, controller.signal);
+      if (this.disposed || controller.signal.aborted || this.lease !== owner) return this.cancelled(actionId);
+      const previousView = this.current;
+      const next = owned({ ...previousView, phase: 'playing' as const, trackId: id, requestedId: null,
+        message: '正在播放', failedId: null, revision: this.current.revision + 1 }) as PlayerProjection;
+      const accepting = this.ownedReceipt(requesting, next, actionId, 'accepted');
+      this.current = owned({ ...accepting.projection });
+      for (const listener of [...this.listeners]) listener();
+      return accepting;
     } catch (error) {
-      if (!active()) return this.cancelled(actionId);
+      if (this.disposed || controller.signal.aborted || this.lease !== owner) return this.cancelled(actionId);
+      const previousView = this.current;
+      const next = owned({ ...previousView, phase: 'error' as const, trackId: continuing ? id : null,
+        requestedId: null, failedId: id, message: `${message(error)}。可以重试或返回选择。`, revision: previousView.revision + 1 }) as PlayerProjection;
+      this.current = next;
       this.driver.cancel();
-      // A failed resource is not an active owner, even when the old resource held the slot.
-      // The cancelled pending slot above remains a fence, not a playable owner.
-      if (continuing) {
-        // Restoring the stop phase can terminate the still-live old slot: never retry silently.
-        this.driver.pause().then(() => { if (!this.disposed) this.publish({ trackId: null }, actionId); },
-          () => { if (!this.disposed) this.publish({ trackId: null }, actionId); });
-      }
-      this.publish({ phase: 'error', trackId: continuing ? id : null, requestedId: null, failedId: id,
-        message: `${error instanceof Error ? error.message : '音频未能开始'}。可以重试或返回选择。` }, actionId);
-      return this.receipt(actionId, 'rejected', error instanceof Error ? error.message : '音频未能开始');
+      this.lease = null;
+      for (const listener of [...this.listeners]) listener();
+      return this.ownedReceipt(requesting, next, actionId, 'rejected', message(error), true);
     }
+  }
+  private ownedReceipt(previousView: PlayerProjection, next: PlayerProjection, actionId: string, result: 'accepted' | 'rejected', reason?: string, withReason = false, withIntent = false): PlayerReceipt {
+    const projection = owned({ revision: next.revision, phase: next.phase, trackId: next.trackId, requestedId: next.requestedId,
+      position: previousView.position, volume: next.volume, muted: next.muted,
+      message: withReason || !withIntent ? next.message : previousView.message,
+      failedId: next.failedId, requestId: next.requestId, actionId });
+    return owned({ actionId, kind: 'player' as const, version: projection.revision, result,
+      ...(reason ? { reason } : {}), projection: this.observation(projection) });
   }
   private cancelled(actionId: string): PlayerReceipt {
     return this.receipt(actionId, 'rejected', '此次操作已失效，未改变当前状态');
   }
   elapsed(seconds: number): void {
-    if (!this.slot || !Number.isFinite(seconds) || seconds < 0 || this.current.phase !== 'playing') return;
-    if (seconds >= 36) {
-      const slot = this.slot; this.slot = null;
-      const finishing = this.newSlot('');
-      const pause = this.finish(slot, finishing, 'player-finish');
-      if (!pause) return;
-      void pause.then(
-        () => this.receipt('player-finish', 'accepted'),
-        error => this.receipt('player-finish', 'rejected', error instanceof Error ? error.message : '停稳未完成'),
-      );
-    } else this.publish({ position: Math.floor(seconds), actionId: 'player-tick' });
-  }
-  private async finish(_slot: Slot, next: Slot, actionId: string): Promise<void> {
-    try { await this.driver.pause(); } catch (error) {
-      if (this.slot !== next) return;
-      this.slot = null; this.publish({ phase: 'error', requestedId: null, trackId: null, message: '音频停稳失败，可以重新播放。' }, actionId);
-      throw error;
+    if (!Number.isFinite(seconds) || seconds < 0 || this.current.phase !== 'playing' || !this.lease) return;
+    if (seconds >= 35) {
+      const owner = this.lease;
+      if (owner.draining) return;
+      owner.draining = this.stop(owner, 'idle');
+      // The expiry is an autonomous timeout, not a second command. Stop ties
+      // directly to this lease; close of a fresh physical stop must be observed.
+      this.publish({ phase: 'stopping', message: '试听已结束，请选择下一首。' });
+    } else if (Math.floor(seconds) !== this.current.position) {
+      this.publish({ position: Math.floor(seconds) });
     }
-    if (this.slot !== next) return;
-    this.slot = null; this.publish({ phase: 'idle', trackId: null, position: 35, message: '这段音频已播放完毕，可以重新试听。' }, actionId);
   }
-  dispose(): void {
-    if (this.disposed) return;
+  /** Host teardown freezes public output immediately; the Promise means physical confirmation. */
+  dispose(): Promise<void> {
+    if (this.releasing) return this.releasing;
     this.disposed = true;
-    this.sequence++;
-    this.driver.cancel(); this.driver.dispose(); this.slot = null;
-    this.current = { ...this.current, phase: 'idle', requestedId: null, message: '播放已释放。', revision: this.current.revision + 1, actionId: '' };
-    for (const listener of [...this.listeners]) listener(); this.listeners.clear();
+    const owner = this.lease;
+    this.lease = null;
+    owner?.controller.abort();
+    this.current = owned({ ...this.current, phase: 'idle', requestedId: null, message: '正在释放播放器…', revision: this.current.revision + 1, actionId: '' });
+    for (const listener of [...this.listeners]) listener();
+    this.listeners.clear();
+    const driver = this.driver;
+    this.releasing = Promise.resolve().then(() => 'release' in driver && driver.release ? driver.release() :
+      driver.pause().then(() => { if ('dispose' in driver && typeof driver.dispose === 'function') driver.dispose(); }));
+    return this.releasing;
   }
 }
+/** Host-owned physical resources, separate from transient UI sessions. */
+export class PlayerBoundary {
+  private readonly sessions = new Map<string, { player: PlayerController; driver: AudioDriver; collection?: unknown }>();
+  get(key: string, offer: () => { player: PlayerController; driver: AudioDriver; collection?: unknown }) {
+    const old = this.sessions.get(key);
+    if (old && old.player.snapshot().phase !== 'idle') return old;
+    if (old) void old.player.dispose();
+    const fresh = offer();
+    this.sessions.set(key, fresh);
+    return fresh;
+  }
+  async release(key: string) {
+    const old = this.sessions.get(key);
+    if (!old) return;
+    this.sessions.delete(key);
+    await old.player.dispose();
+  }
+}
+export const playerBoundary = new PlayerBoundary();
 export const formatTime = (seconds: number) => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;

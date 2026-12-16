@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { Artwork, coverStyle } from './Artwork';
 import { Icon } from './Icons';
 import { detailPath } from '../app/router';
+import { usePlaybackActions } from './adapters/PlaybackContext';
 import { useServices } from '../app/services';
 import type { CatalogItem } from '../domain/catalog';
 
@@ -9,17 +10,16 @@ export function PlayIcon({ playing, size = 17 }: { playing: boolean; size?: numb
   return <Icon name={playing ? 'pause' : 'play'} size={size}/>;
 }
 export function PlayButton({ item, compact = false, label, className = '' }: { item: CatalogItem; compact?: boolean; label?: string; className?: string }) {
-  const { reader, commands } = useServices();
-  const playerState = useSyncExternalStore(reader.subscribe, reader.snapshot);
-  const playing = playerState.phase === 'playing' && playerState.trackId === item.id;
-  return <button className={`listen ${playing ? 'is-playing' : ''} ${className}`} aria-label={`${playing ? '暂停' : '播放'} ${item.title}${item.kind === 'song' ? '' : ' 歌单'}`} aria-pressed={playing} data-listen={item.id} disabled={item.kind !== 'song'} onClick={() => void commands.dispatch(playing ? { type: 'toggle' } : { type: 'start', trackId: item.id })}><PlayIcon playing={playing} size={compact ? 16 : 19}/>{!compact && (label ?? (item.kind === 'song' ? '播放' : '歌单'))}</button>;
+  const { reader, playback } = useServices();
+  const {play} = usePlaybackActions();
+  const playerState = useSyncExternalStore(reader.subscribe, playback.projection); const playing = playerState.phase === 'playing' && playerState.trackId === item.id;
+  return <button className={`listen ${playing ? 'is-playing' : ''} ${className}`} aria-label={`${playing ? '暂停' : '播放'} ${item.title}${item.kind === 'song' ? '' : ' 歌单'}`} aria-pressed={playing} data-listen={item.id} disabled={item.kind !== 'song'} onClick={() => void void play(playing ? { type: 'toggle' } : { type: 'start', trackId: item.id })}><PlayIcon playing={playing} size={compact ? 16 : 19}/>{!compact && (label ?? (item.kind === 'song' ? '播放' : '歌单'))}</button>;
 }
 export function Cards({ items, className = '' }: { items: readonly CatalogItem[]; className?: string }) {
   const { collection } = useServices();
-  const saved = useSyncExternalStore(collection.subscribe, collection.snapshot);
   return <div className={`grid ${className}`}>{items.map(item => {
     const kind = item.kind === 'song' ? 'songs' : item.kind === 'playlist' ? 'playlists' : item.kind === 'album' ? 'albums' : 'artists';
-    const liked = saved[kind].includes(item.id);
+    const liked = collection.snapshot()[kind].includes(item.id);
     return <article className="music-card" style={coverStyle(item.accent)} key={item.id} data-kind={item.kind}>
       <div className="cover-wrap"><Artwork art={item.art} label={item.artist} title={item.title}/>
         <a className="cover-link" href={detailPath(item)} aria-label={`查看 ${item.title} 的详情`}/>

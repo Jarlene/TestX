@@ -17,15 +17,16 @@ import Genre from './pages/Genre';
 import Detail from './pages/Detail';
 import { useServices } from './app/services';
 import { PlaybackControls } from './ui/adapters/PlaybackControls';
+import { PlaybackShellContext, type PlaybackActions } from './ui/adapters/PlaybackContext';
 
-function Shell() {
+function Shell({ play, projection }: PlaybackActions) {
   const route = useRoute(); const [menu, setMenu] = useState(false); const [sheet, setSheet] = useState(false);
   const [dialog, setDialog] = useState<'login' | 'qr' | null>(null); const [toastText, setToastText] = useState('');
   const { collection } = useServices();
   useEffect(() => { document.body.classList.toggle('reduce-motion', collection.snapshot().preferences.reduceMotion); }, [collection]);
   useEffect(() => { if (!toastText) return; const timer = setTimeout(() => setToastText(''), 4200); return () => clearTimeout(timer); }, [toastText]);
   useEffect(() => { window.scrollTo({ top: 0 }); document.body.classList.remove('modal-open'); }, [route]);
-  return <div className="app-shell">
+  return <PlaybackShellContext.Provider value={{ play, projection }}><div className="app-shell">
     <a className="top-skip" href="#content">跳至页面内容</a>
     <Sidebar route={route} close={() => setMenu(false)} login={() => setDialog('login')} qr={() => setDialog('qr')}/>
     {menu && <div className="mobile-scrim" aria-hidden="true" onClick={() => setMenu(false)}/>}
@@ -46,11 +47,11 @@ function Shell() {
       <div className="info-dialog membership"><span className="info-mark"><Icon name="wave" size={34}/></span><h3>这一页，所有原创试听都开放。</h3><p>本项目不销售会员，不生成可扫码的支付码，也不提供商业平台权益。下方二维码仅编码本演示站的说明地址，不采集任何个人信息。</p><div className="static-code" aria-label="示意二维码，不含支付功能"><span/><span/><span/><span/><span/><span/><span/><span/><span/></div><small>示意图形 · 不可用于付款或领取会员</small></div>
     </Dialog>
     {toastText && <div className="toast" role="status" aria-live="polite"><Icon name="check" size={15}/><span>{toastText}</span><button aria-label="关闭通知" onClick={() => setToastText('')}><Icon name="close" size={13}/></button></div>}
-  </div>;
+  </div></PlaybackShellContext.Provider>;
 }
 export function MusicPage() {
-  const { reader } = useServices();
-  const state = useSyncExternalStore(reader.subscribe, reader.snapshot);
-  return <><output aria-label="projection" hidden>{JSON.stringify(state)}</output><Shell/></>;
+  const { reader, playback } = useServices();
+  const state = useSyncExternalStore(reader.subscribe, playback.projection);
+  return <><output aria-label="projection" hidden>{JSON.stringify(state)}</output><PlaybackControls port={playback}>{(actions) => <Shell {...actions}/>}</PlaybackControls></>;
 }
-export function App() { return <StrictMode><MusicProviders><PlaybackControls>{() => <MusicPage/>}</PlaybackControls></MusicProviders></StrictMode>; }
+export function App() { return <StrictMode><MusicProviders><MusicPage/></MusicProviders></StrictMode>; }

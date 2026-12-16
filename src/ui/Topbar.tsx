@@ -8,7 +8,7 @@ export function Topbar({ route, menu, openMenu, login, qr, toast }: { route: Rou
   const [account, setAccount] = useState(false);
   const [notice, setNotice] = useState(''); const input = useRef<HTMLInputElement>(null); const user = useRef<HTMLButtonElement>(null);
   const { collection } = useServices();
-  useEffect(() => { setQuery(route.page === 'results' ? route.query : ''); setAccount(false); setNotice(''); }, [route]);
+  useEffect(() => { setQuery(route.page === 'results' ? route.query : ''); setAccount(false); setNotice(''); }, [route.page, route.page === 'results' ? route.query : '']);
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
       if (event.key === '/' && !['INPUT', 'TEXTAREA'].includes((event.target as HTMLElement).tagName) && !(event.target as HTMLElement).isContentEditable) {

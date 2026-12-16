@@ -1,41 +1,31 @@
-import { afterEach, expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { PlayerController } from '../src/domain/player';
 import { SynthDriver } from '../src/platform/media';
 
-let restore;
-afterEach(() => { restore?.(); restore = null; });
-
-it('observed playback: previous output stops before next context resumes', async () => {
+it('observed playback: explicit teardown stops and disconnects nodes before suspend and release', async () => {
   const log = [];
-  const contexts = [];
+  let host;
   const original = Object.getOwnPropertyDescriptor(window, 'AudioContext');
-  Object.defineProperty(window, 'AudioContext', {
-    configurable: true,
-    value: class {
-      state = 'suspended';
-      currentTime = 0;
-      destination = {};
-      constructor() { this.label = `ctx${contexts.length}`; contexts.push(this); }
-      async resume() { log.push(`${this.label}.resume`); await Promise.resolve(); this.state = 'running'; }
-      async suspend() { log.push(`${this.label}.suspend`); await Promise.resolve(); this.state = 'suspended'; }
-      async close() { log.push(`${this.label}.close`); this.state = 'closed'; }
-      createGain() { return { gain: { value: 1, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() { return this; } }; }
-      createOscillator() {
-        const label = this.label;
-        return { frequency: { value: 0 }, connect() { return this; }, start() { log.push(`${label}.start`); }, stop() { log.push(`${label}.stop`); }, disconnect() {} };
-      }
-    },
-  });
-  restore = () => { if (original) Object.defineProperty(window, 'AudioContext', original); else Reflect.deleteProperty(window, 'AudioContext'); };
-  const player = new PlayerController(new SynthDriver());
-  expect((await player.dispatch({ type: 'start', trackId: 'golden-hour' })).result).toBe('accepted');
-  expect(contexts).toHaveLength(1);
-  expect(contexts[0].state).toBe('running');
-  const second = await player.dispatch({ type: 'start', trackId: 'blue-hour' });
-  console.log('OBSERVED_TRANSITION', JSON.stringify({ stages: contexts.map(c => c.state), log, second, snapshot: player.snapshot() }));
-  expect(second.result).toBe('accepted');
-  expect(contexts[0].state).toBe('suspended');
-  expect(contexts).toHaveLength(1);
-  expect(log.filter(entry => entry.endsWith('.resume'))).toHaveLength(1);
-  player.dispose();
+  class ObservedContext {
+    state = 'suspended'; currentTime = 2; destination = {};
+    async resume() { log.push('resume'); this.state = 'running'; }
+    async suspend() { log.push('suspend'); await Promise.resolve(); this.state = 'suspended'; }
+    async close() { if (this.state !== 'closed') log.push('close'); this.state = 'closed'; }
+    createGain() { return { gain: { value: 1, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() { return this; }, disconnect() { log.push('gain-disconnect'); return this; } }; }
+    createOscillator() { return { type: 'sine', frequency: { value: 0 }, connect() { return this; }, start() { if (!this.running) log.push('start'); this.running = true; }, stop() { if (this.running) { this.running = false; log.push('stop'); } }, disconnect() { log.push('osc-disconnect'); return this; } }; }
+  }
+  Object.defineProperty(window, 'AudioContext', { configurable: true, value: class extends ObservedContext { constructor() { super(); host = this; } } });
+  try {
+    const player = new PlayerController(new SynthDriver());
+    expect((await player.dispatch({ type: 'start', trackId: 'golden-hour' })).result).toBe('accepted');
+    expect(log.filter(x => x === 'resume')).toHaveLength(1);
+    expect(log.filter(x => x === 'start')).toHaveLength(3);
+    expect((await player.dispatch({ type: 'toggle' })).result).toBe('accepted');
+    expect(log.filter(x => x === 'stop')).toHaveLength(3);
+    expect(log.filter(x => x === 'osc-disconnect')).toHaveLength(3);
+    expect(log.filter(x => x === 'gain-disconnect')).toHaveLength(3);
+    expect(log.indexOf('suspend')).toBeGreaterThan(log.lastIndexOf('gain-disconnect'));
+    player.dispose(); await vi.waitFor(() => expect(host.state).toBe('closed'));
+    // A controlled browser host, not native output or a physical stop observation.
+  } finally { if (original) Object.defineProperty(window, 'AudioContext', original); else Reflect.deleteProperty(window, 'AudioContext'); }
 });

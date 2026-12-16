@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PlayerController } from '../src/domain/player';
 import type { AudioDriver } from '../src/platform/media';
 import { SynthDriver } from '../src/platform/media';
@@ -27,16 +27,15 @@ describe('新意图使旧意图失效', () => {
     const waiting: Defer[] = []; const port = deferredPort({ wait: [] });
     let pauses = 0; port.pause = () => { pauses++; return new Promise<void>(r => waiting.push({ resolve: () => r(undefined), reject: r })); };
     const player = new PlayerController(port); await player.dispatch({ type: 'start', trackId: 'golden-hour' });
-    const pause = player.dispatch({ type: 'toggle' }); await Promise.resolve();
+    const pause = player.dispatch({ type: 'toggle' }); await vi.waitFor(() => expect(pauses).toBe(1));
     expect(waiting).toHaveLength(1); expect(player.snapshot().phase).toBe('stopping');
     const again = player.dispatch({ type: 'start', trackId: 'night-drive' });
-    expect(port.calls.filter(c => c[0] === 'play').slice(1)).toHaveLength(0);
+    expect(port.calls.filter(c => c[0] === 'play')).toHaveLength(1);
     waiting[0]!.resolve();
-    expect((await pause).result).toBe('accepted');
-    expect((await again).result).toBe('accepted');
-    // Retry replaces the driver's unresolved operation instead of letting two deliveries win.
-    expect(pauses).toBe(1);
-    expect(player.snapshot().phase).toBe('playing');
+    const ar = await again; const pr = await pause;
+    expect(pr.result).toBe('rejected'); expect(ar.result).toBe('accepted');
+    expect(port.calls.filter(c => c[0] === 'play')).toHaveLength(2);
+    expect(pauses).toBe(1); expect(player.snapshot().phase).toBe('playing');
   });
   it('failed resource is cleared and retry works', async () => {
     const port = deferredPort({ wait: [] }); port.play = () => Promise.reject(new Error('resource failure'));

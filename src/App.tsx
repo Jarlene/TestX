@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { StrictMode, useEffect, useState, useSyncExternalStore } from 'react';
 import { useRoute } from './app/router';
 import { MusicProviders } from './app/services';
 import { Sidebar } from './ui/Sidebar';
@@ -16,6 +16,7 @@ import Results from './pages/Results';
 import Genre from './pages/Genre';
 import Detail from './pages/Detail';
 import { useServices } from './app/services';
+import { PlaybackControls } from './ui/adapters/PlaybackControls';
 
 function Shell() {
   const route = useRoute(); const [menu, setMenu] = useState(false); const [sheet, setSheet] = useState(false);
@@ -47,4 +48,9 @@ function Shell() {
     {toastText && <div className="toast" role="status" aria-live="polite"><Icon name="check" size={15}/><span>{toastText}</span><button aria-label="关闭通知" onClick={() => setToastText('')}><Icon name="close" size={13}/></button></div>}
   </div>;
 }
-export function App() { return <MusicProviders><Shell/></MusicProviders>; }
+export function MusicPage() {
+  const { reader } = useServices();
+  const state = useSyncExternalStore(reader.subscribe, reader.snapshot);
+  return <><output aria-label="projection" hidden>{JSON.stringify(state)}</output><Shell/></>;
+}
+export function App() { return <StrictMode><MusicProviders><PlaybackControls>{() => <MusicPage/>}</PlaybackControls></MusicProviders></StrictMode>; }

@@ -86,7 +86,7 @@ function toggleSound() {
   syncOverlay();
 }
 
-const input = createInput(window, document.querySelector('.viewport-wrap'));
+const input = createInput(window, document.querySelector('.game-card'));
 primaryButton.addEventListener('click', () => { if (game.state === 'playing') return; game.state === 'paused' ? togglePause() : startGame(); });
 secondaryButton.addEventListener('click', restartGame);
 pauseButton.addEventListener('click', togglePause);
@@ -110,7 +110,8 @@ syncOverlay();
 function frame(now) {
   const delta = Math.min((now - lastTime) / 1000, .1);
   lastTime = now;
-  game.tick(delta, input.keys);
+  const keys = { ...input.keys, jumpPressed: input.consumeJump() };
+  game.tick(delta, keys);
   renderer.draw(game, delta);
   syncHud();
   requestAnimationFrame(frame);

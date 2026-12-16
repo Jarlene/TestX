@@ -3,6 +3,8 @@ import { LEVELS, WORLD_WIDTH, gapsAt } from './levels.js';
 export const STEP = 1 / 120;
 export const GRAVITY = 1900;
 export const JUMP_SPEED = 650;
+export const JUMP_CUT_SPEED = 190;
+export const JUMP_BUFFER_TIME = 0.14;
 const PLAYER_WIDTH = 28;
 const PLAYER_HEIGHT = 38;
 const WALK_SPEED = 230;
@@ -56,6 +58,7 @@ export class Game {
     this.facing = 1;
     this.combo = 0;
     this.upHeld = false;
+    this.bufferedJump = 0;
   }
 
   place(x, y) {
@@ -95,6 +98,7 @@ export class Game {
 
   step(dt, keys) {
     if (this.state !== 'playing') return;
+    let jumpHeld = Boolean(keys.jump || keys.jumpPressed);
     const acceleration = this.onGround ? 1700 : 1100;
     const requested = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
     if (requested) {
@@ -105,13 +109,13 @@ export class Game {
       this.vx = Math.sign(this.vx) * Math.max(0, Math.abs(this.vx) - friction);
     }
     this.vx = Math.max(-WALK_SPEED, Math.min(WALK_SPEED, this.vx));
-    if (keys.jump && this.onGround) {
-      this.vy = -JUMP_SPEED;
-      this.onGround = false;
-      this.combo = 0;
-      this.emit('jump');
+    if (this.onGround && (jumpHeld || this.bufferedJump > 0)) {
+      this.fireJump();
+    } else {
+      if (!jumpHeld && this.vy < -JUMP_CUT_SPEED) this.vy = -JUMP_CUT_SPEED;
+      if (jumpHeld) this.bufferedJump = JUMP_BUFFER_TIME;
+      else if (!this.onGround) this.bufferedJump = Math.max(0, this.bufferedJump - dt);
     }
-    if (!keys.jump && this.vy < -270) this.vy = -270;
     this.invincible = Math.max(0, this.invincible - dt);
 
     this.vy = Math.min(this.vy + GRAVITY * dt, 1250);
@@ -137,7 +141,17 @@ export class Game {
     }
 
     this.interact(dt);
-    if (this.x + this.w >= this.level.goal) this.complete();
+    if (this.x + this.w >= this.level.goal) {
+      this.complete();
+    }
+  }
+
+  fireJump() {
+    this.vy = -JUMP_SPEED;
+    this.onGround = false;
+    this.bufferedJump = 0;
+    this.combo = 0;
+    this.emit('jump');
   }
 
   collideWalls(previousBottom, previousX) {

@@ -37,17 +37,67 @@ test('walls stop horizontal movement without sticking', () => {
   assert.ok(game.x > 280, 'player should clear a low platform');
 });
 
-test('variable jump height and no aerial double jump', () => {
-  const short = new Game(); short.start(); short.x = 50;
-  short.step(STEP, { jump: true }); for (let i = 0; i < 8; i++) short.step(STEP, { jump: true });
-  const shortPeak = short.y; short.step(STEP, {}); const shortRise = stepRise(short); assert.ok(shortRise < JUMP_SPEED);
-  const long = new Game(); long.start(); long.x = 50; long.step(STEP, { jump: true });
-  let peak = long.y; for (let i = 0; i < 30; i++) { long.step(STEP, { jump: true }); peak = Math.min(peak, long.y); }
-  assert.ok(shortPeak - peak > 25);
-  const before = long.vy; long.step(STEP, { jump: true }); assert.ok(long.vy > before);
+test('single-step tap leaves the ground, while held jump goes higher and cannot double jump', () => {
+  const tap = new Game(); tap.start(); run(tap, {}, 90);
+  const groundY = tap.y;
+  tap.step(STEP, { jump: true });
+  let tapMinY = tap.y;
+  for (let i = 0; i < 500; i++) { tap.step(STEP, {}); tapMinY = Math.min(tapMinY, tap.y); }
+  assert.ok(tapMinY < groundY - 6, `tap must visibly leave ground: rise=${groundY - tapMinY}`);
+  assert.ok(groundY - tapMinY < 20, 'tap should be a short hop');
+  assert.ok(tap.onGround, 'tap should land again');
+
+  const short = new Game(); short.start(); run(short, {}, 90); const shortStart = short.y;
+  short.step(STEP, { jump: true }); let shortMin = short.y;
+  for (let i = 0; i < 500; i++) { short.step(STEP, {}); shortMin = Math.min(shortMin, short.y); }
+  const long = new Game(); long.start(); run(long, {}, 90); const longStart = long.y;
+  long.step(STEP, { jump: true }); let longMin = long.y;
+  for (let i = 0; i < 500; i++) { long.step(STEP, { jump: i < 120 }); longMin = Math.min(longMin, long.y); }
+  assert.ok(longStart - longMin > shortStart - shortMin + 60, 'holding should rise substantially higher');
+  long.y = 400;
+  long.onGround = false;
+  long.vy = -JUMP_SPEED / 2;
+  const before = long.vy;
+  long.step(STEP, { jump: true });
+  assert.ok(long.vy < 0 && long.vy > before, 'airborne jump press must not reset upward velocity');
   assert.equal(GRAVITY, 1900);
 });
-function stepRise(game) { const before = game.vy; game.vy -= GRAVITY * STEP; return game.vy - before; }
+
+test('a jump tap just before landing is buffered and consumed on touchdown', () => {
+  const game = new Game(); game.start(); run(game, {}, 90);
+  const ground = groundRows[0];
+  game.place(70, ground - game.h - 14);
+  game.vy = 250;
+  game.step(STEP, { jump: true }); // tap a few frames before landing
+  let landedBeforeJump = false;
+  for (let i = 0; i < 12; i++) {
+    if (game.vy < 0) break;
+    game.step(STEP, {});
+    if (game.onGround) { landedBeforeJump = true; break; }
+  }
+  assert.ok(landedBeforeJump, 'touchdown should happen during the buffer');
+  for (let i = 0; i < 4; i++) game.step(STEP, {});
+  assert.ok(game.state === 'playing' && game.y < ground - game.h - 2, 'player should rise after buffered jump');
+});
+
+test('jump press is cleared on restart and stage change to prevent stale auto-jump', () => {
+  const game = new Game(); game.start(); run(game, {}, 90);
+  game.step(STEP, { jump: true });
+  game.restart(); run(game, {}, 90);
+  assert.ok(game.onGround);
+  assert.equal(game.vy, 0);
+  assert.equal(game.bufferedJump, 0);
+
+  const next = new Game(); next.start(); run(next, {}, 90);
+  next.step(STEP, { jump: true });
+  next.complete();
+  assert.equal(next.bufferedJump, 0);
+  next.complete();
+  next.complete();
+  assert.equal(next.state, 'won');
+  next.restart();
+  assert.equal(next.bufferedJump, 0);
+});
 
 test('collectible only counts once and triggers feedback', () => {
   const game = new Game(); game.start(); const coin = game.level.coins[0]; game.x = coin.x - 10; game.y = coin.y - 18; game.vy = 0;
@@ -124,7 +174,7 @@ test('normal controller traversal clears every level without test shortcuts', ()
       const obstacle = look.enemies.some(obj => obj.alive && obj.x > game.x && obj.x < game.x + 82 && Math.abs(obj.y - (game.y + game.h)) < 70);
       const wall = look.platforms.some(p => ahead + 22 > p.x && ahead < p.x + p.w && game.y + game.h > p.y && game.y + 8 < p.y + p.h);
       const jump = (gapAhead || obstacle || wall || stuck > 12) && game.onGround && jumpHeld === 0;
-      if (jump) { jumps++; jumpHeld = 70; }
+      if (jump) { jumps++; jumpHeld = 60; }
       const holding = jumpHeld > 0;
       if (holding) jumpHeld--;
     game.step(STEP, { right: true, jump: holding });
@@ -139,3 +189,16 @@ test('normal controller traversal clears every level without test shortcuts', ()
   assert.equal(gameStateForWin(), 'won');
 });
 function gameStateForWin() { const game = new Game(); game.start(); for (let i = 0; i < 3; i++) { game.levelIndex = i; game.loadLevel(i); game.complete(); } return game.state === 'won' ? 'won' : game.state; }
+
+test('buffered input expires and pause does not accumulate jump presses', () => {
+  const game = new Game(); game.start(); run(game, {}, 90);
+  game.step(STEP, { jump: true });
+  game.pause(); run(game, { jump: true }, 30); game.resume();
+  for (let i = 0; i < 30; i++) game.step(STEP, {});
+  assert.ok(game.onGround && game.y + game.h === groundRows[0]);
+  assert.equal(game.bufferedJump, 0);
+  game.step(STEP, { jump: true });
+  run(game, {}, 120);
+  assert.ok(game.onGround, 'expired buffer must not jump later');
+  assert.equal(game.bufferedJump, 0);
+});

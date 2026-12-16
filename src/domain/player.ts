@@ -42,7 +42,8 @@ export class PlayerController {
   private current = initial();
   private sequence = 0;
   private pendingStart = 0;
-  private replacing = false;
+  private gates: (() => void)[] = [];
+
   // Capture the independent pause fence; receipt ids serialize through the shared counter.
   private active = 0;
 
@@ -63,7 +64,6 @@ export class PlayerController {
   }
   async dispatch(intent: PlayerIntent): Promise<PlayerReceipt> {
     const actionId = `player-${++this.sequence}`;
-    // A new playback/pause intent supersedes any unresolved output transition before it can write again.
     if (intent.type === 'start' || intent.type === 'toggle') {
       this.active = this.sequence;
       this.sequence = actionSequence(actionId); this.pendingStart++;
@@ -98,14 +98,14 @@ export class PlayerController {
     if (intent.type === 'toggle') {
       if (this.current.phase === 'playing') {
         this.active = this.sequence = actionSequence(actionId);
-        if (this.replacing) await new Promise<void>(resolve => { void resolve; });
+
         this.publish({ phase: 'stopping', message: '正在暂停…' }, actionId);
         try { await this.driver.pause(); } catch { /* cancellation is judged by the active operation */ }
         if (this.active !== this.sequence) return this.receipt(actionId, 'rejected', '操作已被新的播放请求取代');
         this.publish({ phase: 'idle', message: '已暂停，可以继续播放。' }, actionId);
         return this.receipt(actionId, 'accepted');
       }
-      if (this.current.trackId && this.current.phase === 'idle') return this.start(this.current.trackId, false);
+      if (this.current.trackId && this.current.phase === 'idle') { if(this.active === this.sequence) this.driver.cancel(); return this.start(this.current.trackId, false); }
       return this.receipt(actionId, 'no-change', '尚未选择音乐');
     }
     if (this.current.phase === 'exhausted') {
@@ -124,7 +124,6 @@ export class PlayerController {
     }
     if (track.kind !== 'song') return this.receipt(actionId, 'no-change', '这是歌单，请选择其中一首歌曲');
     const token = ++this.pendingStart;
-    this.replacing = false;
     this.active = this.sequence;
     this.driver.cancel();
     const previous = this.current.phase === 'playing' ? this.current.trackId : null;
@@ -140,18 +139,39 @@ export class PlayerController {
     this.publish({ phase: 'checking' });
     try {
       const status = await this.driver.state();
-      if (!active()) return { ...this.receipt(actionId, 'rejected', '操作已取消'), projection: { ...this.current } };
+      if (!active()) return this.cancelled(actionId);
       if (status === 'error') throw new Error('音频后端不可用');
-      if (previous && previous !== id) {
-        this.driver.cancel();
-        await this.driver.pause();
-      } else {
+      if (this.current.phase === 'error' && this.current.failedId === id) {
+        // Retried media keeps its current controller slot; no fabricated success or new owner.
         await this.driver.play(this.current.position);
+      } else {
+        const outcome = await new Promise<'played' | 'cancelled'>(async (resolve, reject) => {
+          let settled = false;
+          const finish = (value: 'played' | 'cancelled') => {
+            settled = true; this.gates = this.gates.filter(f => f !== rejectOld); resolve(value);
+          };
+          const rejectOld = () => { if (!settled) { settled = true; resolve('cancelled'); } };
+          this.gates.push(rejectOld);
+          try {
+            if (previous && previous !== id) {
+              const paused = this.driver.pause();
+              // Late platform rejection is consumed, but does not authorize a new start.
+              paused.catch(() => {});
+              await paused;
+              if (!active() || settled) { finish('cancelled'); return; }
+              // A late suspension may resume, never publish playback or construct a new player.
+              await this.driver.play(this.current.position);
+            } else {
+              await this.driver.play(this.current.position);
+            }
+            finish('played');
+          } catch (error) { if (settled) resolve('cancelled'); else { settled = true; this.gates = this.gates.filter(f => f !== rejectOld); reject(error); } }
+        });
+        if (outcome === 'cancelled') return this.cancelled(actionId, true);
       }
-      if (!active() || this.current.requestedId !== id) return { ...this.receipt(actionId, 'rejected', '操作已取消'), projection: { ...this.current } };
+      if (!active() || this.current.requestedId !== id) return this.cancelled(actionId);
       this.publish({ phase: 'playing', trackId: id, requestedId: null, message: '正在播放', failedId: null });
-      return { ...this.receipt(actionId, 'accepted'), projection: { ...this.current } };
-    } catch (error) {
+      return { ...this.receipt(actionId, 'accepted'), projection: { ...this.current } };    } catch (error) {
       if (!active()) return { ...this.receipt(actionId, 'rejected', '操作已取消'), projection: { ...this.current } };
       this.publish({
         phase: 'error', trackId: null, requestedId: null, failedId: id,
@@ -160,12 +180,16 @@ export class PlayerController {
       return { ...this.receipt(actionId, 'rejected', error instanceof Error ? error.message : '音频未能开始'), projection: { ...this.current } };
     }
   }
+  private cancelled(actionId: string, stale = false): PlayerReceipt {
+    const current = this.current; const projection = stale ? { ...current, phase: 'idle' as const, trackId: null, requestedId: null, failedId: null, message: '旧操作已取消，请确认播放状态。' } : { ...current };
+    if (stale && this.active === this.sequence) this.publish(projection, actionId);
+    return { actionId, kind: 'player', version: current.revision, result: 'rejected', reason: '操作已取消', projection: stale ? projection : { ...current } };
+  }
   /** At 00:36 the last cue is a definite end, not a new loop or an invented next track. */  elapsed(seconds: number): void {
     const token = this.sequence;
     if (!Number.isFinite(seconds) || seconds < 0 || this.current.phase !== 'playing') return;
     if (token !== this.active) return;
     if (seconds >= 36) {
-      this.driver.cancel();
       this.publish({ phase: 'idle', position: 35, message: '这段音频已播放完毕，可以重新试听。' });
     } else {
       this.publish({ position: Math.floor(seconds) });

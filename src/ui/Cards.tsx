@@ -9,10 +9,10 @@ export function PlayIcon({ playing, size = 17 }: { playing: boolean; size?: numb
   return <Icon name={playing ? 'pause' : 'play'} size={size}/>;
 }
 export function PlayButton({ item, compact = false, label, className = '' }: { item: CatalogItem; compact?: boolean; label?: string; className?: string }) {
-  const { player } = useServices();
-  const playerState = useSyncExternalStore(player.subscribe, player.snapshot);
+  const { reader, commands } = useServices();
+  const playerState = useSyncExternalStore(reader.subscribe, reader.snapshot);
   const playing = playerState.phase === 'playing' && playerState.trackId === item.id;
-  return <button className={`listen ${playing ? 'is-playing' : ''} ${className}`} aria-label={`${playing ? '暂停' : '播放'} ${item.title}${item.kind === 'song' ? '' : ' 歌单'}`} aria-pressed={playing} data-listen={item.id} disabled={item.kind !== 'song'} onClick={() => void player.dispatch({ type: 'start', trackId: item.id })}><PlayIcon playing={playing} size={compact ? 16 : 19}/>{!compact && (label ?? (item.kind === 'song' ? '播放' : '歌单'))}</button>;
+  return <button className={`listen ${playing ? 'is-playing' : ''} ${className}`} aria-label={`${playing ? '暂停' : '播放'} ${item.title}${item.kind === 'song' ? '' : ' 歌单'}`} aria-pressed={playing} data-listen={item.id} disabled={item.kind !== 'song'} onClick={() => void commands.dispatch(playing ? { type: 'toggle' } : { type: 'start', trackId: item.id })}><PlayIcon playing={playing} size={compact ? 16 : 19}/>{!compact && (label ?? (item.kind === 'song' ? '播放' : '歌单'))}</button>;
 }
 export function Cards({ items, className = '' }: { items: readonly CatalogItem[]; className?: string }) {
   const { collection } = useServices();

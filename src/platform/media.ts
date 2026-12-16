@@ -6,6 +6,7 @@ export interface AudioDriver {
   setVolume(value: number): void;
   setMuted(value: boolean): void;
   cancel(): void;
+  abort?(signal: AbortSignal): void;
   dispose(): void;
 }
 
@@ -19,13 +20,20 @@ export class SilentDriver implements AudioDriver {
     this.wake = () => { this.wake = undefined; clearTimeout(this.timer); resolve(); };
     this.timer = window.setTimeout(() => this.wake?.(), ms) as unknown as number;
   });
+  abort(signal: AbortSignal) { if (!signal.aborted) return; this.stopped = true; this.cancel(); }
   async state() { await this.delay(20); return this.stopped ? 'error' as const : 'ready' as const; }
+  private begin(signal: AbortSignal) {
+    if (signal.aborted) throw new Error('Audio cancelled');
+    this.cancel();
+    signal.addEventListener('abort', () => { this.abort(signal); }, { once: true });
+  }
   async setTime(seconds: number) {
     await this.delay(25); if (!Number.isFinite(seconds) || seconds < 0 || seconds > 36) throw new Error("Audio unavailable");
   }
-  async play(seconds: number) {
+  async play(seconds: number, signal = new AbortController().signal) {
     if (!Number.isFinite(seconds) || seconds < 0 || seconds > 36) throw new Error("Audio unavailable");
-    this.cancel(); const generation = this.generation;
+    this.begin(signal);
+    const generation = ++this.generation;
     await this.delay(130);
     if (this.stopped || generation !== this.generation) throw new Error("Audio cancelled");
   }
@@ -51,16 +59,19 @@ export class SynthDriver implements AudioDriver {
   private volume = 0.65;
   private disposed = false;
   private generation = 0;
+  private begin(signal: AbortSignal) {
+    if (signal.aborted) throw new Error("Audio cancelled"); this.cancel();
+    signal.addEventListener("abort", () => this.abort(signal), { once: true });
+  }
   async pause() {
-    this.cancel();
-    const context = this.context;
-    if (context?.state === 'running') await Promise.resolve(context.suspend());
+    const context = this.context; this.cancel();
+    if (context?.state === "running") await Promise.resolve(context.suspend());
   }
   private clean() {
     for (const { osc, gain } of this.nodes.splice(0)) { try { osc.stop(); osc.disconnect(); gain.disconnect(); } catch { /* already stopped */ } }
   }
-  async play(seconds: number) {
-    const generation = ++this.generation; if (this.disposed) throw new Error("Audio unavailable");
+  async play(seconds: number, signal = new AbortController().signal) {
+    this.begin(signal); const generation = ++this.generation; if (this.disposed) throw new Error("Audio unavailable");
     const Factory = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Factory) throw new Error("Audio unavailable");
     let context = this.context;
@@ -81,6 +92,13 @@ export class SynthDriver implements AudioDriver {
       this.nodes.push({ osc, gain });
     }
   }
+  async resumeFor(signal: AbortSignal) {
+    if (this.disposed || this.context?.state === 'running') return;
+    if (this.context?.state !== 'suspended') throw new Error('Audio unavailable');
+    await this.context.resume();
+    if (signal.aborted) { await this.context.suspend(); throw new Error('Audio cancelled'); }
+  }
+  abort(signal: AbortSignal) { if (signal.aborted) this.cancel(); }
   async state(): Promise<"ready" | "error"> { return this.disposed ? "error" : "ready"; }
   async setTime(_seconds: number): Promise<void> {}
   setVolume(value: number): void { this.volume = value; this.output?.gain.setValueAtTime(this.muted ? 0 : 0.085 * value, this.context?.currentTime ?? 0); }

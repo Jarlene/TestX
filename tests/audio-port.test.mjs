@@ -21,10 +21,10 @@ describe('真实合成适配器的受控宿主联动', () => {
     const player = new PlayerController(driver);
     const a = await player.dispatch({ type: 'start', trackId: 'golden-hour' });
     expect(a.result).toBe('accepted'); expect(ctx.state).toBe('running');
-    expect((await player.dispatch({type:'toggle'})).result).toBe('accepted'); expect(ctx.state).toBe('running'); expect(ctx.calls.filter(x => x === 'start')).toHaveLength(3);
+expect((await player.dispatch({type:'toggle'})).result).toBe('accepted'); expect(ctx.state).toBe('suspended'); expect(ctx.calls.filter(x => x === 'start')).toHaveLength(3);
     expect(player.snapshot().volume).toBe(.65); await player.dispatch({ type: 'mute' }); expect(player.snapshot().muted).toBe(true);
 
-    expect(ctx.state).toBe('running');  const next = await player.dispatch({ type: 'start', trackId: 'blue-hour' }); expect(next.result).toBe('accepted');
+    expect(ctx.state).toBe('suspended');  const next = await player.dispatch({ type: 'start', trackId: 'blue-hour' }); expect(next.result).toBe('accepted');
     expect(player.snapshot().trackId).toBe('blue-hour');
     expect(ctx.state).toBe('running');
     player.dispose(); expect(ctx.closed).toBe(true);
@@ -35,6 +35,6 @@ describe('真实合成适配器的受控宿主联动', () => {
     const player = new PlayerController(driver);
     const receipt = await player.dispatch({ type: 'start', trackId: 'golden-hour' });
     expect(fault).toHaveBeenCalledOnce(); expect(receipt.reason).toBe('user denied audio'); expect(receipt.projection.trackId).toBeNull();
-    expect((await player.dispatch({ type: 'start', trackId: 'golden-hour' })).projection.trackId).toBe('golden-hour');
+expect((await player.dispatch({ type: 'start', trackId: 'golden-hour' })).projection.trackId).toBe('golden-hour');
   });
 });

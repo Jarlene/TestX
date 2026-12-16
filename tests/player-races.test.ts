@@ -24,11 +24,19 @@ describe('新意图使旧意图失效', () => {
     expect(player.snapshot().trackId).toBe('night-drive');
 });
   it('pause stays active until its own fence', async () => {
-    const waiting: Defer[] = []; const port = deferredPort({ wait: [] }); port.pause = () => new Promise<void>(r => waiting.push({ resolve: () => r(undefined), reject: r }));
+    const waiting: Defer[] = []; const port = deferredPort({ wait: [] });
+    let pauses = 0; port.pause = () => { pauses++; return new Promise<void>(r => waiting.push({ resolve: () => r(undefined), reject: r })); };
     const player = new PlayerController(port); await player.dispatch({ type: 'start', trackId: 'golden-hour' });
-    const pause = player.dispatch({ type: 'toggle' }); expect(waiting).toHaveLength(1); expect(player.snapshot().phase).toBe('stopping');
-    const again = player.dispatch({ type: 'start', trackId: 'night-drive' }); expect(player.snapshot().requestedId).toBe('night-drive');
-    waiting[0]!.resolve(); expect((await pause).result).toBe('accepted');expect((await again).result).toBe('accepted');
+    const pause = player.dispatch({ type: 'toggle' }); await Promise.resolve();
+    expect(waiting).toHaveLength(1); expect(player.snapshot().phase).toBe('stopping');
+    const again = player.dispatch({ type: 'start', trackId: 'night-drive' });
+    expect(port.calls.filter(c => c[0] === 'play').slice(1)).toHaveLength(0);
+    waiting[0]!.resolve();
+    expect((await pause).result).toBe('accepted');
+    expect((await again).result).toBe('accepted');
+    // Retry replaces the driver's unresolved operation instead of letting two deliveries win.
+    expect(pauses).toBe(1);
+    expect(player.snapshot().phase).toBe('playing');
   });
   it('failed resource is cleared and retry works', async () => {
     const port = deferredPort({ wait: [] }); port.play = () => Promise.reject(new Error('resource failure'));

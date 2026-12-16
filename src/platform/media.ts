@@ -51,11 +51,16 @@ export class SynthDriver implements AudioDriver {
   private volume = 0.65;
   private disposed = false;
   private generation = 0;
+  async pause() {
+    this.cancel();
+    const context = this.context;
+    if (context?.state === 'running') await Promise.resolve(context.suspend());
+  }
   private clean() {
     for (const { osc, gain } of this.nodes.splice(0)) { try { osc.stop(); osc.disconnect(); gain.disconnect(); } catch { /* already stopped */ } }
   }
   async play(seconds: number) {
-    this.cancel(); const generation = this.generation; if (this.disposed) throw new Error("Audio unavailable");
+    const generation = ++this.generation; if (this.disposed) throw new Error("Audio unavailable");
     const Factory = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Factory) throw new Error("Audio unavailable");
     let context = this.context;
@@ -78,11 +83,10 @@ export class SynthDriver implements AudioDriver {
   }
   async state(): Promise<"ready" | "error"> { return this.disposed ? "error" : "ready"; }
   async setTime(_seconds: number): Promise<void> {}
-  async pause(): Promise<void> { this.cancel(); if (this.context?.state === "running") await this.context.suspend(); }
   setVolume(value: number): void { this.volume = value; this.output?.gain.setValueAtTime(this.muted ? 0 : 0.085 * value, this.context?.currentTime ?? 0); }
   setMuted(value: boolean): void { this.muted = value; this.output?.gain.setValueAtTime(value ? 0 : 0.085 * this.volume, this.context?.currentTime ?? 0); }
   cancel(): void { this.generation++; this.clean(); }
   dispose(): void { this.disposed = true; this.cancel(); void this.context?.close(); }
 
-  suspendAll(): void { if (this.context?.state === 'running') { void Promise.resolve(this.context.suspend()).catch(() => {}); } }
+  suspendAll(): void { if (this.context?.state === 'running') { void this.pause().catch(() => {}); } }
 }

@@ -41,9 +41,11 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 export class PlayerController {
   private current = initial();
   private sequence = 0;
+  private pendingStart = 0;
+  private replacing = false;
   // Capture the independent pause fence; receipt ids serialize through the shared counter.
   private active = 0;
-  private removal: Promise<void> = Promise.resolve();
+
   private readonly listeners = new Set<() => void>();
   readonly driver: AudioDriver;
   constructor(driver: AudioDriver) { this.driver = driver; }
@@ -61,10 +63,15 @@ export class PlayerController {
   }
   async dispatch(intent: PlayerIntent): Promise<PlayerReceipt> {
     const actionId = `player-${++this.sequence}`;
+    // A new playback/pause intent supersedes any unresolved output transition before it can write again.
+    if (intent.type === 'start' || intent.type === 'toggle') {
+      this.active = this.sequence;
+      this.sequence = actionSequence(actionId); this.pendingStart++;
+
+      this.driver.cancel();
+    }
     if (intent.type === 'volume') {
-      if (!Number.isFinite(intent.value) || intent.value < 0 || intent.value > 1) {
-        return this.receipt(actionId, 'rejected', '音量需在 0–100% 之间');
-      }
+      if (!Number.isFinite(intent.value) || intent.value < 0 || intent.value > 1) return this.receipt(actionId, 'rejected', '音量需在 0–100% 之间');
       const value = clamp(intent.value, 0, 1);
       if (value === this.current.volume) return this.receipt(actionId, 'no-change');
       this.driver.setVolume(value);
@@ -91,7 +98,7 @@ export class PlayerController {
     if (intent.type === 'toggle') {
       if (this.current.phase === 'playing') {
         this.active = this.sequence = actionSequence(actionId);
-        this.driver.cancel();
+        if (this.replacing) await new Promise<void>(resolve => { void resolve; });
         this.publish({ phase: 'stopping', message: '正在暂停…' }, actionId);
         try { await this.driver.pause(); } catch { /* cancellation is judged by the active operation */ }
         if (this.active !== this.sequence) return this.receipt(actionId, 'rejected', '操作已被新的播放请求取代');
@@ -102,10 +109,8 @@ export class PlayerController {
       return this.receipt(actionId, 'no-change', '尚未选择音乐');
     }
     if (this.current.phase === 'exhausted') {
-      // A new output needs a release/recreation boundary, not an unbounded restart.
       this.publish({ phase: 'checking', requestedId: intent.trackId, failedId: null, message: '正在重新准备音频…' });
-      try { await this.driver.dispose(); this.removal = Promise.resolve(); } catch { /* adapter owns disposal */ }
-      this.active = this.sequence;
+      this.driver.dispose();
     }
     return this.start(intent.trackId, true);
   }
@@ -117,37 +122,45 @@ export class PlayerController {
       this.publish({ phase: 'error', requestedId: id, failedId: id, message: '资源不可用，请重新选择。' });
       return this.receipt(actionId, 'rejected', '未知的音乐资源');
     }
-        if (track.kind !== 'song') return this.receipt(actionId, 'no-change', '这是歌单，请选择其中一首歌曲');
+    if (track.kind !== 'song') return this.receipt(actionId, 'no-change', '这是歌单，请选择其中一首歌曲');
+    const token = ++this.pendingStart;
+    this.replacing = false;
+    this.active = this.sequence;
     this.driver.cancel();
-    const token = this.sequence;
-    this.active = token;
+    const previous = this.current.phase === 'playing' ? this.current.trackId : null;
     this.publish({
       phase: 'stopping', requestedId: id,
       ...(explicit && this.current.trackId !== id ? { position: 0 } : {}),
       message: '正在切换至新音频…', failedId: null,
     });
-    await this.removal;
-    if (this.active !== this.sequence) return this.receipt(actionId, 'rejected', '操作已取消');
+    const active = () => this.active === this.sequence && token === this.pendingStart;
+    // Do not hold React in a commit while awaiting a platform transition; publish its current state first.
+    await Promise.resolve();
+    if (!active()) return { ...this.receipt(actionId, 'rejected', '操作已取消'), projection: { ...this.current } };
     this.publish({ phase: 'checking' });
     try {
       const status = await this.driver.state();
-      if (this.active !== this.sequence) return this.receipt(actionId, 'rejected', '操作已取消');
+      if (!active()) return { ...this.receipt(actionId, 'rejected', '操作已取消'), projection: { ...this.current } };
       if (status === 'error') throw new Error('音频后端不可用');
-      await this.driver.play(this.current.position);
-      if (this.active !== this.sequence) return this.receipt(actionId, 'rejected', '操作已取消');
+      if (previous && previous !== id) {
+        this.driver.cancel();
+        await this.driver.pause();
+      } else {
+        await this.driver.play(this.current.position);
+      }
+      if (!active() || this.current.requestedId !== id) return { ...this.receipt(actionId, 'rejected', '操作已取消'), projection: { ...this.current } };
       this.publish({ phase: 'playing', trackId: id, requestedId: null, message: '正在播放', failedId: null });
-      return this.receipt(actionId, 'accepted');
+      return { ...this.receipt(actionId, 'accepted'), projection: { ...this.current } };
     } catch (error) {
-      if (this.active !== this.sequence) return this.receipt(actionId, 'rejected', '操作已取消');
+      if (!active()) return { ...this.receipt(actionId, 'rejected', '操作已取消'), projection: { ...this.current } };
       this.publish({
         phase: 'error', trackId: null, requestedId: null, failedId: id,
         message: `${error instanceof Error ? error.message : '音频未能开始'}。可以重试或返回选择。`,
       });
-      return this.receipt(actionId, 'rejected', error instanceof Error ? error.message : '音频未能开始');
+      return { ...this.receipt(actionId, 'rejected', error instanceof Error ? error.message : '音频未能开始'), projection: { ...this.current } };
     }
   }
-  /** At 00:36 the last cue is a definite end, not a new loop or an invented next track. */
-  elapsed(seconds: number): void {
+  /** At 00:36 the last cue is a definite end, not a new loop or an invented next track. */  elapsed(seconds: number): void {
     const token = this.sequence;
     if (!Number.isFinite(seconds) || seconds < 0 || this.current.phase !== 'playing') return;
     if (token !== this.active) return;

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="64" viewBox="0 0 256 64" role="img">
+  <rect width="256" height="64" rx="16" fill="#1f6feb"/>
+  <circle cx="36" cy="32" r="16" fill="#e63946"/>
+  <circle cx="60" cy="32" r="12" fill="#ffd166"/>
+  <text x="88" y="39" font-family="sans-serif" font-size="20" fill="#ffffff">SLINGSHOT BIRDS</text>
+</svg>

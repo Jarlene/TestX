@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="120" viewBox="0 0 800 120" role="img">
+  <rect width="800" height="40" fill="#52b788"/>
+  <rect y="40" width="800" height="80" fill="#7f5539"/>
+  <path d="M0 40 L20 24 L40 40 L60 22 L80 40 L100 26 L120 40 L140 24 L160 40 L180 22 L200 40 L220 26 L240 40 L260 24 L280 40 L300 22 L320 40 L340 26 L360 40 L380 24 L400 40 L420 22 L440 40 L460 26 L480 40 L500 24 L520 40 L540 22 L560 40 L580 26 L600 40 L620 24 L640 40 L660 22 L680 40 L700 26 L720 40 L740 24 L760 40 L780 22 L800 40 Z" fill="#40916c"/>
+</svg>

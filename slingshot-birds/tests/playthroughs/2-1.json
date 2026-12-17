@@ -1,0 +1,110 @@
+{
+  "levelId": "2-1",
+  "description": "真实指针输入通关 三鸟分飞（3 次发射，预计 676 tick）",
+  "inputs": [
+    {
+      "tick": 0,
+      "type": "pointer",
+      "action": "down",
+      "world": {
+        "x": 2.5,
+        "y": 4.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 0,
+      "type": "pointer",
+      "action": "move",
+      "world": {
+        "x": 1.8,
+        "y": 3.8666666666666667
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 0,
+      "type": "pointer",
+      "action": "up",
+      "world": {
+        "x": 1.8,
+        "y": 3.8666666666666667
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 273,
+      "type": "pointer",
+      "action": "down",
+      "world": {
+        "x": 2.5,
+        "y": 4.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 273,
+      "type": "pointer",
+      "action": "move",
+      "world": {
+        "x": 0.8333333333333334,
+        "y": 4.733333333333333
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 273,
+      "type": "pointer",
+      "action": "up",
+      "world": {
+        "x": 0.8333333333333334,
+        "y": 4.733333333333333
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 478,
+      "type": "pointer",
+      "action": "down",
+      "world": {
+        "x": 2.5,
+        "y": 4.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 478,
+      "type": "pointer",
+      "action": "move",
+      "world": {
+        "x": 1.45,
+        "y": 4.283333333333333
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 478,
+      "type": "pointer",
+      "action": "up",
+      "world": {
+        "x": 1.45,
+        "y": 4.283333333333333
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 484,
+      "type": "pointer",
+      "action": "tap",
+      "world": {
+        "x": 10,
+        "y": 6
+      },
+      "pointerId": 2
+    }
+  ],
+  "expect": {
+    "result": "level_complete",
+    "starsAtLeast": 2
+  }
+}

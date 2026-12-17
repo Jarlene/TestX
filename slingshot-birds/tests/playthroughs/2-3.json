@@ -1,0 +1,130 @@
+{
+  "levelId": "2-3",
+  "description": "真实指针输入通关 冰晶迷宫（3 次发射，预计 830 tick）",
+  "inputs": [
+    {
+      "tick": 0,
+      "type": "pointer",
+      "action": "down",
+      "world": {
+        "x": 2.5,
+        "y": 4.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 0,
+      "type": "pointer",
+      "action": "move",
+      "world": {
+        "x": 0.6166666666666667,
+        "y": 4.633333333333334
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 0,
+      "type": "pointer",
+      "action": "up",
+      "world": {
+        "x": 0.6166666666666667,
+        "y": 4.633333333333334
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 16,
+      "type": "pointer",
+      "action": "tap",
+      "world": {
+        "x": 10,
+        "y": 6
+      },
+      "pointerId": 2
+    },
+    {
+      "tick": 235,
+      "type": "pointer",
+      "action": "down",
+      "world": {
+        "x": 2.5,
+        "y": 4.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 235,
+      "type": "pointer",
+      "action": "move",
+      "world": {
+        "x": 0.7,
+        "y": 4.633333333333334
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 235,
+      "type": "pointer",
+      "action": "up",
+      "world": {
+        "x": 0.7,
+        "y": 4.633333333333334
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 265,
+      "type": "pointer",
+      "action": "tap",
+      "world": {
+        "x": 10,
+        "y": 6
+      },
+      "pointerId": 2
+    },
+    {
+      "tick": 513,
+      "type": "pointer",
+      "action": "down",
+      "world": {
+        "x": 2.5,
+        "y": 4.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 513,
+      "type": "pointer",
+      "action": "move",
+      "world": {
+        "x": 1.85,
+        "y": 3.9166666666666665
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 513,
+      "type": "pointer",
+      "action": "up",
+      "world": {
+        "x": 1.85,
+        "y": 3.9166666666666665
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 529,
+      "type": "pointer",
+      "action": "tap",
+      "world": {
+        "x": 10,
+        "y": 6
+      },
+      "pointerId": 2
+    }
+  ],
+  "expect": {
+    "result": "level_complete",
+    "starsAtLeast": 2
+  }
+}

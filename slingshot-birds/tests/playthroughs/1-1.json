@@ -1,0 +1,70 @@
+{
+  "levelId": "1-1",
+  "description": "真实指针输入通关 初次拉弓（2 次发射，预计 408 tick）",
+  "inputs": [
+    {
+      "tick": 0,
+      "type": "pointer",
+      "action": "down",
+      "world": {
+        "x": 2.5,
+        "y": 4.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 0,
+      "type": "pointer",
+      "action": "move",
+      "world": {
+        "x": 1.4166666666666667,
+        "y": 4.416666666666667
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 0,
+      "type": "pointer",
+      "action": "up",
+      "world": {
+        "x": 1.4166666666666667,
+        "y": 4.416666666666667
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 207,
+      "type": "pointer",
+      "action": "down",
+      "world": {
+        "x": 2.5,
+        "y": 4.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 207,
+      "type": "pointer",
+      "action": "move",
+      "world": {
+        "x": 1.25,
+        "y": 4.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 207,
+      "type": "pointer",
+      "action": "up",
+      "world": {
+        "x": 1.25,
+        "y": 4.5
+      },
+      "pointerId": 1
+    }
+  ],
+  "expect": {
+    "result": "level_complete",
+    "starsAtLeast": 3
+  }
+}

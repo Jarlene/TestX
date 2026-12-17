@@ -1,0 +1,191 @@
+[
+  {
+    "key": "ui.logo",
+    "path": "assets/images/ui-logo.svg",
+    "type": "image",
+    "phase": "first",
+    "bytes": 361
+  },
+  {
+    "key": "ui.icon.star",
+    "path": "assets/images/ui-icon-star.svg",
+    "type": "image",
+    "phase": "first",
+    "bytes": 254
+  },
+  {
+    "key": "ui.icon.lock",
+    "path": "assets/images/ui-icon-lock.svg",
+    "type": "image",
+    "phase": "first",
+    "bytes": 376
+  },
+  {
+    "key": "ui.icon.pause",
+    "path": "assets/images/ui-icon-pause.svg",
+    "type": "image",
+    "phase": "first",
+    "bytes": 294
+  },
+  {
+    "key": "ui.icon.fullscreen",
+    "path": "assets/images/ui-icon-fullscreen.svg",
+    "type": "image",
+    "phase": "first",
+    "bytes": 349
+  },
+  {
+    "key": "world.background",
+    "path": "assets/images/world-background.svg",
+    "type": "image",
+    "phase": "first",
+    "bytes": 720
+  },
+  {
+    "key": "world.slingshot",
+    "path": "assets/images/world-slingshot.svg",
+    "type": "image",
+    "phase": "first",
+    "bytes": 446
+  },
+  {
+    "key": "world.ground",
+    "path": "assets/images/world-ground.svg",
+    "type": "image",
+    "phase": "first",
+    "bytes": 564
+  },
+  {
+    "key": "bird.red",
+    "path": "assets/images/bird-red.svg",
+    "type": "image",
+    "phase": "first",
+    "bytes": 560
+  },
+  {
+    "key": "bird.chuck",
+    "path": "assets/images/bird-chuck.svg",
+    "type": "image",
+    "phase": "first",
+    "bytes": 417
+  },
+  {
+    "key": "bird.blues",
+    "path": "assets/images/bird-blues.svg",
+    "type": "image",
+    "phase": "first",
+    "bytes": 507
+  },
+  {
+    "key": "bird.bomb",
+    "path": "assets/images/bird-bomb.svg",
+    "type": "image",
+    "phase": "first",
+    "bytes": 559
+  },
+  {
+    "key": "pig.small",
+    "path": "assets/images/pig-small.svg",
+    "type": "image",
+    "phase": "first",
+    "bytes": 614
+  },
+  {
+    "key": "pig.big",
+    "path": "assets/images/pig-big.svg",
+    "type": "image",
+    "phase": "first",
+    "bytes": 616
+  },
+  {
+    "key": "block.glass",
+    "path": "assets/images/block-glass.svg",
+    "type": "image",
+    "phase": "first",
+    "bytes": 351
+  },
+  {
+    "key": "block.wood",
+    "path": "assets/images/block-wood.svg",
+    "type": "image",
+    "phase": "first",
+    "bytes": 364
+  },
+  {
+    "key": "block.stone",
+    "path": "assets/images/block-stone.svg",
+    "type": "image",
+    "phase": "first",
+    "bytes": 390
+  },
+  {
+    "key": "sfx.launch",
+    "path": "assets/audio/sfx-launch.wav",
+    "type": "audio",
+    "phase": "first",
+    "bytes": 1804
+  },
+  {
+    "key": "sfx.collision",
+    "path": "assets/audio/sfx-collision.wav",
+    "type": "audio",
+    "phase": "first",
+    "bytes": 1484
+  },
+  {
+    "key": "sfx.blockDestroy",
+    "path": "assets/audio/sfx-blockDestroy.wav",
+    "type": "audio",
+    "phase": "first",
+    "bytes": 2044
+  },
+  {
+    "key": "sfx.pigDefeat",
+    "path": "assets/audio/sfx-pigDefeat.wav",
+    "type": "audio",
+    "phase": "first",
+    "bytes": 2444
+  },
+  {
+    "key": "sfx.skill",
+    "path": "assets/audio/sfx-skill.wav",
+    "type": "audio",
+    "phase": "first",
+    "bytes": 2284
+  },
+  {
+    "key": "sfx.button",
+    "path": "assets/audio/sfx-button.wav",
+    "type": "audio",
+    "phase": "first",
+    "bytes": 1004
+  },
+  {
+    "key": "sfx.result",
+    "path": "assets/audio/sfx-result.wav",
+    "type": "audio",
+    "phase": "first",
+    "bytes": 2844
+  },
+  {
+    "key": "sfx.star",
+    "path": "assets/audio/sfx-star.wav",
+    "type": "audio",
+    "phase": "first",
+    "bytes": 1644
+  },
+  {
+    "key": "audio.bgm.menu",
+    "path": "assets/audio/audio-bgm-menu.mp3",
+    "type": "audio",
+    "phase": "first",
+    "bytes": 10008
+  },
+  {
+    "key": "audio.bgm.level",
+    "path": "assets/audio/audio-bgm-level.mp3",
+    "type": "audio",
+    "phase": "chapter1",
+    "bytes": 13344
+  }
+]

@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 1,
+  "id": "2-1",
+  "chapter": 2,
+  "name": "三鸟分飞",
+  "world": {
+    "width": 20,
+    "height": 12,
+    "gravity": 9.8
+  },
+  "birdQueue": ["red", "red", "blues"],
+  "star2Score": 18000,
+  "star3Score": 24000,
+  "entities": [
+    {
+      "id": "b1",
+      "kind": "block",
+      "material": "wood",
+      "x": 12,
+      "y": 0.75,
+      "width": 0.5,
+      "height": 1.5,
+      "rotation": 0
+    },
+    {
+      "id": "b2",
+      "kind": "block",
+      "material": "wood",
+      "x": 13.5,
+      "y": 0.75,
+      "width": 0.5,
+      "height": 1.5,
+      "rotation": 0
+    },
+    {
+      "id": "b3",
+      "kind": "block",
+      "material": "wood",
+      "x": 12.75,
+      "y": 1.7,
+      "width": 1.8,
+      "height": 0.4,
+      "rotation": 0
+    },
+    {
+      "id": "b4",
+      "kind": "block",
+      "material": "wood",
+      "x": 15.5,
+      "y": 0.25,
+      "width": 2,
+      "height": 0.5,
+      "rotation": 0
+    },
+    {
+      "id": "b5",
+      "kind": "block",
+      "material": "glass",
+      "x": 12.75,
+      "y": 2.1,
+      "width": 1.4,
+      "height": 0.4,
+      "rotation": 0
+    },
+    {
+      "id": "b6",
+      "kind": "block",
+      "material": "glass",
+      "x": 12.75,
+      "y": 2.5,
+      "width": 1.4,
+      "height": 0.4,
+      "rotation": 0
+    },
+    {
+      "id": "b7",
+      "kind": "block",
+      "material": "glass",
+      "x": 15.5,
+      "y": 0.7,
+      "width": 1,
+      "height": 0.4,
+      "rotation": 0
+    },
+    {
+      "id": "b8",
+      "kind": "block",
+      "material": "glass",
+      "x": 15.5,
+      "y": 1.1,
+      "width": 1,
+      "height": 0.4,
+      "rotation": 0
+    },
+    {
+      "id": "p1",
+      "kind": "pig",
+      "pigType": "small",
+      "x": 12.75,
+      "y": 0.5
+    },
+    {
+      "id": "p2",
+      "kind": "pig",
+      "pigType": "small",
+      "x": 14.4,
+      "y": 0.5
+    },
+    {
+      "id": "p3",
+      "kind": "pig",
+      "pigType": "small",
+      "x": 15.5,
+      "y": 1.65
+    }
+  ]
+}

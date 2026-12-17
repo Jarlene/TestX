@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "id": "1-1",
+  "chapter": 1,
+  "name": "初次拉弓",
+  "world": {
+    "width": 20,
+    "height": 12,
+    "gravity": 9.8
+  },
+  "birdQueue": ["red", "red", "red"],
+  "star2Score": 7000,
+  "star3Score": 10000,
+  "entities": [
+    {
+      "id": "b1",
+      "kind": "block",
+      "material": "wood",
+      "x": 12.5,
+      "y": 0.75,
+      "width": 0.5,
+      "height": 1.5,
+      "rotation": 0
+    },
+    {
+      "id": "b2",
+      "kind": "block",
+      "material": "wood",
+      "x": 14,
+      "y": 0.75,
+      "width": 0.5,
+      "height": 1.5,
+      "rotation": 0
+    },
+    {
+      "id": "b3",
+      "kind": "block",
+      "material": "wood",
+      "x": 13.25,
+      "y": 1.7,
+      "width": 2,
+      "height": 0.4,
+      "rotation": 0
+    },
+    {
+      "id": "b4",
+      "kind": "block",
+      "material": "wood",
+      "x": 15.5,
+      "y": 0.25,
+      "width": 2,
+      "height": 0.5,
+      "rotation": 0
+    },
+    {
+      "id": "b5",
+      "kind": "block",
+      "material": "glass",
+      "x": 12.9,
+      "y": 2.1,
+      "width": 0.8,
+      "height": 0.4,
+      "rotation": 0
+    },
+    {
+      "id": "b6",
+      "kind": "block",
+      "material": "glass",
+      "x": 13.6,
+      "y": 2.1,
+      "width": 0.8,
+      "height": 0.4,
+      "rotation": 0
+    },
+    {
+      "id": "p1",
+      "kind": "pig",
+      "pigType": "small",
+      "x": 13.25,
+      "y": 0.5
+    }
+  ]
+}

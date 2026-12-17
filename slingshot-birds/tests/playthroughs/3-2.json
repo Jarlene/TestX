@@ -1,0 +1,110 @@
+{
+  "levelId": "3-2",
+  "description": "真实指针输入通关 石堡攻坚（3 次发射，预计 608 tick）",
+  "inputs": [
+    {
+      "tick": 0,
+      "type": "pointer",
+      "action": "down",
+      "world": {
+        "x": 2.5,
+        "y": 4.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 0,
+      "type": "pointer",
+      "action": "move",
+      "world": {
+        "x": 0.65,
+        "y": 4.1
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 0,
+      "type": "pointer",
+      "action": "up",
+      "world": {
+        "x": 0.65,
+        "y": 4.1
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 3,
+      "type": "pointer",
+      "action": "tap",
+      "world": {
+        "x": 10,
+        "y": 6
+      },
+      "pointerId": 2
+    },
+    {
+      "tick": 277,
+      "type": "pointer",
+      "action": "down",
+      "world": {
+        "x": 2.5,
+        "y": 4.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 277,
+      "type": "pointer",
+      "action": "move",
+      "world": {
+        "x": 1.6833333333333333,
+        "y": 4.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 277,
+      "type": "pointer",
+      "action": "up",
+      "world": {
+        "x": 1.6833333333333333,
+        "y": 4.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 457,
+      "type": "pointer",
+      "action": "down",
+      "world": {
+        "x": 2.5,
+        "y": 4.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 457,
+      "type": "pointer",
+      "action": "move",
+      "world": {
+        "x": 1.5833333333333333,
+        "y": 4.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 457,
+      "type": "pointer",
+      "action": "up",
+      "world": {
+        "x": 1.5833333333333333,
+        "y": 4.5
+      },
+      "pointerId": 1
+    }
+  ],
+  "expect": {
+    "result": "level_complete",
+    "starsAtLeast": 1
+  }
+}

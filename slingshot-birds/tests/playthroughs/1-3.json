@@ -1,0 +1,110 @@
+{
+  "levelId": "1-3",
+  "description": "真实指针输入通关 小试冲刺（3 次发射，预计 862 tick）",
+  "inputs": [
+    {
+      "tick": 0,
+      "type": "pointer",
+      "action": "down",
+      "world": {
+        "x": 2.5,
+        "y": 4.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 0,
+      "type": "pointer",
+      "action": "move",
+      "world": {
+        "x": 0.6166666666666667,
+        "y": 4.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 0,
+      "type": "pointer",
+      "action": "up",
+      "world": {
+        "x": 0.6166666666666667,
+        "y": 4.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 422,
+      "type": "pointer",
+      "action": "down",
+      "world": {
+        "x": 2.5,
+        "y": 4.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 422,
+      "type": "pointer",
+      "action": "move",
+      "world": {
+        "x": 2.033333333333333,
+        "y": 3.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 422,
+      "type": "pointer",
+      "action": "up",
+      "world": {
+        "x": 2.033333333333333,
+        "y": 3.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 706,
+      "type": "pointer",
+      "action": "down",
+      "world": {
+        "x": 2.5,
+        "y": 4.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 706,
+      "type": "pointer",
+      "action": "move",
+      "world": {
+        "x": 0.6,
+        "y": 5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 706,
+      "type": "pointer",
+      "action": "up",
+      "world": {
+        "x": 0.6,
+        "y": 5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 720,
+      "type": "pointer",
+      "action": "tap",
+      "world": {
+        "x": 10,
+        "y": 6
+      },
+      "pointerId": 2
+    }
+  ],
+  "expect": {
+    "result": "level_complete",
+    "starsAtLeast": 1
+  }
+}

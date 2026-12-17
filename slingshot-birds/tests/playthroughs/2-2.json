@@ -1,0 +1,110 @@
+{
+  "levelId": "2-2",
+  "description": "真实指针输入通关 石墙防线（3 次发射，预计 845 tick）",
+  "inputs": [
+    {
+      "tick": 0,
+      "type": "pointer",
+      "action": "down",
+      "world": {
+        "x": 2.5,
+        "y": 4.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 0,
+      "type": "pointer",
+      "action": "move",
+      "world": {
+        "x": 1.75,
+        "y": 3.8333333333333335
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 0,
+      "type": "pointer",
+      "action": "up",
+      "world": {
+        "x": 1.75,
+        "y": 3.8333333333333335
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 357,
+      "type": "pointer",
+      "action": "down",
+      "world": {
+        "x": 2.5,
+        "y": 4.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 357,
+      "type": "pointer",
+      "action": "move",
+      "world": {
+        "x": 1.7166666666666666,
+        "y": 4.366666666666666
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 357,
+      "type": "pointer",
+      "action": "up",
+      "world": {
+        "x": 1.7166666666666666,
+        "y": 4.366666666666666
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 546,
+      "type": "pointer",
+      "action": "down",
+      "world": {
+        "x": 2.5,
+        "y": 4.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 546,
+      "type": "pointer",
+      "action": "move",
+      "world": {
+        "x": 0.9666666666666667,
+        "y": 4.716666666666667
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 546,
+      "type": "pointer",
+      "action": "up",
+      "world": {
+        "x": 0.9666666666666667,
+        "y": 4.716666666666667
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 562,
+      "type": "pointer",
+      "action": "tap",
+      "world": {
+        "x": 10,
+        "y": 6
+      },
+      "pointerId": 2
+    }
+  ],
+  "expect": {
+    "result": "level_complete",
+    "starsAtLeast": 3
+  }
+}

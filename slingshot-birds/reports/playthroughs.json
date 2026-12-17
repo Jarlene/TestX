@@ -1,0 +1,122 @@
+[
+  {
+    "levelId": "1-1",
+    "browser": "chromium",
+    "topState": "level_complete",
+    "stars": 3,
+    "score": 17000,
+    "externalRequests": 0,
+    "pageErrors": [],
+    "passed": true
+  },
+  {
+    "levelId": "1-2",
+    "browser": "chromium",
+    "topState": "level_complete",
+    "stars": 1,
+    "score": 12500,
+    "externalRequests": 0,
+    "pageErrors": [],
+    "passed": true
+  },
+  {
+    "levelId": "1-3",
+    "browser": "chromium",
+    "topState": "level_complete",
+    "stars": 1,
+    "score": 17000,
+    "externalRequests": 0,
+    "pageErrors": [],
+    "passed": true
+  },
+  {
+    "levelId": "1-4",
+    "browser": "chromium",
+    "topState": "level_complete",
+    "stars": 1,
+    "score": 26500,
+    "externalRequests": 0,
+    "pageErrors": [],
+    "passed": true
+  },
+  {
+    "levelId": "2-1",
+    "browser": "chromium",
+    "topState": "level_complete",
+    "stars": 2,
+    "score": 18000,
+    "externalRequests": 0,
+    "pageErrors": [],
+    "passed": true
+  },
+  {
+    "levelId": "2-2",
+    "browser": "chromium",
+    "topState": "level_complete",
+    "stars": 3,
+    "score": 37000,
+    "externalRequests": 0,
+    "pageErrors": [],
+    "passed": true
+  },
+  {
+    "levelId": "2-3",
+    "browser": "chromium",
+    "topState": "level_complete",
+    "stars": 2,
+    "score": 35000,
+    "externalRequests": 0,
+    "pageErrors": [],
+    "passed": true
+  },
+  {
+    "levelId": "2-4",
+    "browser": "chromium",
+    "topState": "level_complete",
+    "stars": 1,
+    "score": 36500,
+    "externalRequests": 0,
+    "pageErrors": [],
+    "passed": true
+  },
+  {
+    "levelId": "3-1",
+    "browser": "chromium",
+    "topState": "level_complete",
+    "stars": 1,
+    "score": 26500,
+    "externalRequests": 0,
+    "pageErrors": [],
+    "passed": true
+  },
+  {
+    "levelId": "3-2",
+    "browser": "chromium",
+    "topState": "level_complete",
+    "stars": 1,
+    "score": 35000,
+    "externalRequests": 0,
+    "pageErrors": [],
+    "passed": true
+  },
+  {
+    "levelId": "3-3",
+    "browser": "chromium",
+    "topState": "level_complete",
+    "stars": 2,
+    "score": 53000,
+    "externalRequests": 0,
+    "pageErrors": [],
+    "passed": true
+  },
+  {
+    "levelId": "3-4",
+    "browser": "chromium",
+    "topState": "level_complete",
+    "stars": 2,
+    "score": 63000,
+    "externalRequests": 0,
+    "pageErrors": [],
+    "passed": true
+  }
+]

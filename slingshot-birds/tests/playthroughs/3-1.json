@@ -1,0 +1,100 @@
+{
+  "levelId": "3-1",
+  "description": "真实指针输入通关 爆破入门（3 次发射，预计 644 tick）",
+  "inputs": [
+    {
+      "tick": 0,
+      "type": "pointer",
+      "action": "down",
+      "world": {
+        "x": 2.5,
+        "y": 4.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 0,
+      "type": "pointer",
+      "action": "move",
+      "world": {
+        "x": 1.0666666666666667,
+        "y": 4.883333333333334
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 0,
+      "type": "pointer",
+      "action": "up",
+      "world": {
+        "x": 1.0666666666666667,
+        "y": 4.883333333333334
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 218,
+      "type": "pointer",
+      "action": "down",
+      "world": {
+        "x": 2.5,
+        "y": 4.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 218,
+      "type": "pointer",
+      "action": "move",
+      "world": {
+        "x": 1.5,
+        "y": 4.033333333333333
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 218,
+      "type": "pointer",
+      "action": "up",
+      "world": {
+        "x": 1.5,
+        "y": 4.033333333333333
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 488,
+      "type": "pointer",
+      "action": "down",
+      "world": {
+        "x": 2.5,
+        "y": 4.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 488,
+      "type": "pointer",
+      "action": "move",
+      "world": {
+        "x": 1.1833333333333333,
+        "y": 4.316666666666666
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 488,
+      "type": "pointer",
+      "action": "up",
+      "world": {
+        "x": 1.1833333333333333,
+        "y": 4.316666666666666
+      },
+      "pointerId": 1
+    }
+  ],
+  "expect": {
+    "result": "level_complete",
+    "starsAtLeast": 1
+  }
+}

@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: slingshot-birds
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+          cache: npm
+          cache-dependency-path: slingshot-birds/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint and static checks
+        run: npm run lint && npm run format:check && node scripts/check-imports.mjs
+
+      - name: Validate level schema and registry
+        run: npx tsx scripts/generate-level-schema.ts --check && npm run validate:levels
+
+      - name: Unit tests
+        run: npm run test:unit -- --coverage
+
+      - name: Integration tests
+        run: npm run test:integration
+
+      - name: Build and production checks
+        run: npm run build
+
+      - name: License and dependency audit
+        run: node scripts/check-licenses.mjs && npm audit --omit=dev --audit-level=high
+
+      - name: i18n check
+        run: node scripts/check-i18n.mjs
+
+      - name: E2E tests
+        run: npm run test:e2e
+
+      - name: Archive reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-reports
+          path:
+            - coverage/
+            - reports/licenses.json
+            - playwright-report/
+            - reports/playthrough/
+            - reports/build-size.json
+          if-no-files-found: warn

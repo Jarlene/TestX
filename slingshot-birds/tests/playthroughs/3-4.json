@@ -1,0 +1,180 @@
+{
+  "levelId": "3-4",
+  "description": "真实指针输入通关 终局堡垒（5 次发射，预计 1297 tick）",
+  "inputs": [
+    {
+      "tick": 0,
+      "type": "pointer",
+      "action": "down",
+      "world": {
+        "x": 2.5,
+        "y": 4.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 0,
+      "type": "pointer",
+      "action": "move",
+      "world": {
+        "x": 0.7666666666666667,
+        "y": 4
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 0,
+      "type": "pointer",
+      "action": "up",
+      "world": {
+        "x": 0.7666666666666667,
+        "y": 4
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 341,
+      "type": "pointer",
+      "action": "down",
+      "world": {
+        "x": 2.5,
+        "y": 4.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 341,
+      "type": "pointer",
+      "action": "move",
+      "world": {
+        "x": 2.033333333333333,
+        "y": 3.433333333333333
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 341,
+      "type": "pointer",
+      "action": "up",
+      "world": {
+        "x": 2.033333333333333,
+        "y": 3.433333333333333
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 638,
+      "type": "pointer",
+      "action": "down",
+      "world": {
+        "x": 2.5,
+        "y": 4.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 638,
+      "type": "pointer",
+      "action": "move",
+      "world": {
+        "x": 0.7,
+        "y": 4.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 638,
+      "type": "pointer",
+      "action": "up",
+      "world": {
+        "x": 0.7,
+        "y": 4.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 654,
+      "type": "pointer",
+      "action": "tap",
+      "world": {
+        "x": 10,
+        "y": 6
+      },
+      "pointerId": 2
+    },
+    {
+      "tick": 791,
+      "type": "pointer",
+      "action": "down",
+      "world": {
+        "x": 2.5,
+        "y": 4.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 791,
+      "type": "pointer",
+      "action": "move",
+      "world": {
+        "x": 2.05,
+        "y": 3.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 791,
+      "type": "pointer",
+      "action": "up",
+      "world": {
+        "x": 2.05,
+        "y": 3.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 807,
+      "type": "pointer",
+      "action": "tap",
+      "world": {
+        "x": 10,
+        "y": 6
+      },
+      "pointerId": 2
+    },
+    {
+      "tick": 1135,
+      "type": "pointer",
+      "action": "down",
+      "world": {
+        "x": 2.5,
+        "y": 4.5
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 1135,
+      "type": "pointer",
+      "action": "move",
+      "world": {
+        "x": 1.2,
+        "y": 4.133333333333334
+      },
+      "pointerId": 1
+    },
+    {
+      "tick": 1135,
+      "type": "pointer",
+      "action": "up",
+      "world": {
+        "x": 1.2,
+        "y": 4.133333333333334
+      },
+      "pointerId": 1
+    }
+  ],
+  "expect": {
+    "result": "level_complete",
+    "starsAtLeast": 2
+  }
+}

@@ -1,0 +1,123 @@
+/**
+ * Core layer constants (DR-01 / DR-02).
+ * Single source of truth for world, sling, entity limits and timing values.
+ */
+
+export const WORLD_WIDTH = 20;
+export const WORLD_HEIGHT = 12;
+export const GROUND_Y = 0;
+export const GROUND_X_MIN = -2;
+export const GROUND_X_MAX = 22;
+export const BOUNDS_X_MIN = -2;
+export const BOUNDS_X_MAX = 22;
+export const BOUNDS_Y_MIN = -1;
+export const BOUNDS_Y_MAX = 14;
+export const GRAVITY = 9.8;
+export const FIXED_DT_SECONDS = 1 / 60;
+export const FIXED_DT_MS = 16.6667;
+export const TICKS_PER_SECOND = 60;
+export const MAX_STEPS_PER_FRAME = 5;
+export const MAX_SUBSTEP_DISPLACEMENT = 0.2;
+export const MIN_SUBSTEPS = 1;
+export const MAX_SUBSTEPS = 4;
+export const MAX_SPEED_CAP = 48;
+export const SLING_ANCHOR = { x: 2.5, y: 4.5 } as const;
+export const MAX_STRETCH = 2.0;
+export const MIN_LAUNCH_STRETCH = 0.4;
+export const MAX_LAUNCH_SPEED = 22;
+export const SLING_HIT_RADIUS = 0.6;
+export const TRAJECTORY_SAMPLE_COUNT = 24;
+export const TRAJECTORY_DT = 0.05;
+export const TRAJECTORY_MAX_T = 1.15;
+export const MAX_LEVEL_ENTITIES = 40;
+export const MAX_PIGS = 10;
+export const MAX_BLOCKS = 30;
+export const MAX_BIRD_PROJECTILES = 3;
+export const ACTUAL_MAX_DYNAMIC_ENTITIES = 26;
+export const THEORETICAL_MAX_DYNAMIC_ENTITIES = 43;
+
+export const BIRD_QUIET_LINEAR_SPEED = 0.15;
+export const BIRD_QUIET_ANGULAR_SPEED = 0.5;
+export const BIRD_QUIET_TICKS = 48;
+export const STABLE_LINEAR_SPEED = 0.15;
+export const STABLE_ANGULAR_SPEED = 0.5;
+export const STABLE_TICKS = 30;
+export const SETTLING_MAX_TICKS = 180;
+export const NEXT_BIRD_DELAY_TICKS = 30;
+export const BOMB_POST_DETONATION_TICKS = 12;
+export const BOMB_AUTO_DETONATION_TICKS = 60;
+export const BOMB_RADIUS = 2.2;
+export const BOMB_BASE_DAMAGE = 150;
+export const BOMB_IMPULSE_BASE = 8;
+export const BOMB_CENTER_EPSILON = 0.05;
+export const KEYBOARD_ANGLE_MIN = 5;
+export const KEYBOARD_ANGLE_MAX = 85;
+export const KEYBOARD_ANGLE_STEP = 1;
+export const KEYBOARD_ANGLE_DEFAULT = 45;
+export const KEYBOARD_POWER_MIN = 40;
+export const KEYBOARD_POWER_MAX = 100;
+export const KEYBOARD_POWER_STEP = 5;
+export const KEYBOARD_POWER_DEFAULT = 70;
+
+export const PHYSICS = {
+  WORLD_WIDTH,
+  WORLD_HEIGHT,
+  GROUND_Y,
+  GROUND_X_MIN,
+  GROUND_X_MAX,
+  BOUNDS_X_MIN,
+  BOUNDS_X_MAX,
+  BOUNDS_Y_MIN,
+  BOUNDS_Y_MAX,
+  GRAVITY,
+  FIXED_DT_SECONDS,
+  FIXED_DT_MS,
+  TICKS_PER_SECOND,
+  MAX_STEPS_PER_FRAME,
+  MAX_SUBSTEP_DISPLACEMENT,
+  MIN_SUBSTEPS,
+  MAX_SUBSTEPS,
+  MAX_SPEED_CAP,
+  MAX_LEVEL_ENTITIES,
+  MAX_PIGS,
+  MAX_BLOCKS,
+  MAX_BIRD_PROJECTILES,
+  ACTUAL_MAX_DYNAMIC_ENTITIES,
+  THEORETICAL_MAX_DYNAMIC_ENTITIES,
+} as const;
+
+export const SLING = {
+  SLING_ANCHOR,
+  MAX_STRETCH,
+  MIN_LAUNCH_STRETCH,
+  MAX_LAUNCH_SPEED,
+  SLING_HIT_RADIUS,
+  TRAJECTORY_SAMPLE_COUNT,
+  TRAJECTORY_DT,
+  TRAJECTORY_MAX_T,
+} as const;
+
+export const TIMING = {
+  BIRD_QUIET_LINEAR_SPEED,
+  BIRD_QUIET_ANGULAR_SPEED,
+  BIRD_QUIET_TICKS,
+  STABLE_LINEAR_SPEED,
+  STABLE_ANGULAR_SPEED,
+  STABLE_TICKS,
+  SETTLING_MAX_TICKS,
+  NEXT_BIRD_DELAY_TICKS,
+  BOMB_POST_DETONATION_TICKS,
+  BOMB_AUTO_DETONATION_TICKS,
+  BOMB_RADIUS,
+  BOMB_BASE_DAMAGE,
+  BOMB_IMPULSE_BASE,
+  BOMB_CENTER_EPSILON,
+  KEYBOARD_ANGLE_MIN,
+  KEYBOARD_ANGLE_MAX,
+  KEYBOARD_ANGLE_STEP,
+  KEYBOARD_ANGLE_DEFAULT,
+  KEYBOARD_POWER_MIN,
+  KEYBOARD_POWER_MAX,
+  KEYBOARD_POWER_STEP,
+  KEYBOARD_POWER_DEFAULT,
+} as const;

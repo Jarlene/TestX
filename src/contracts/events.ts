@@ -27,3 +27,17 @@ export interface PlayerEventPort<R> {
   send(envelope: EventEnvelope): Promise<EventReturn<R>>;
   read(): EventReturn<R>;
 }
+
+/** One transport-local sequence domain shared by every independently routed control surface. */
+let sequence = 0;
+let bound: PlayerEventPort<import('../domain/player').PlayerReceipt> | null = null;
+export function bindPlaybackEvents(port: PlayerEventPort<import('../domain/player').PlayerReceipt>): () => void {
+  const previous = bound;
+  bound = port;
+  return () => { if (bound === port) bound = previous; };
+}
+export const nextPlaybackEventSequence = () => ++sequence;
+export const PLAYBACK_EVENT_PORT: PlayerEventPort<import('../domain/player').PlayerReceipt> = Object.freeze({
+  send: (envelope: EventEnvelope) => bound ? bound.send(envelope) : Promise.reject(new Error('此控件未接入受控播放宿主')),
+  read: () => { if (!bound) throw new Error('此控件未接入受控播放宿主'); return bound.read(); },
+});

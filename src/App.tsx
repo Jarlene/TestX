@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useState, useSyncExternalStore } from 'react';
+import { StrictMode, useEffect, useState } from 'react';
 import { useRoute } from './app/router';
 import { MusicProviders } from './app/services';
 import { Sidebar } from './ui/Sidebar';
@@ -50,8 +50,7 @@ function Shell({ play, projection }: PlaybackActions) {
   </div></PlaybackShellContext.Provider>;
 }
 export function MusicPage() {
-  const { reader, playback } = useServices();
-  const state = useSyncExternalStore(reader.subscribe, playback.projection);
-  return <><output aria-label="projection" hidden>{JSON.stringify(state)}</output><PlaybackControls port={playback}>{(actions) => <Shell {...actions}/>}</PlaybackControls></>;
+  const { reader } = useServices();
+  return <PlaybackControls subscribe={reader.subscribe} read={reader.snapshot}>{(actions) => <Shell {...actions}/>}</PlaybackControls>;
 }
 export function App() { return <StrictMode><MusicProviders><MusicPage/></MusicProviders></StrictMode>; }

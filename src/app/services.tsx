@@ -6,6 +6,8 @@ import { PlaybackCommands, PlaybackProjectionPort } from './commands';
 import { CollectionController } from '../domain/collection';
 import { SilentFallback, SynthDriver, type AudioDriver } from '../platform/media';
 import type { PlayerIntent } from '../domain/player';
+import { bindPlaybackEvents, type PlayerEventPort } from '../contracts/events';
+import type { PlayerReceipt } from '../domain/player';
 
 export type Session = { player: PlayerController; reader?: PlayerReader; collection: CollectionController };
 // Test cleanup may call resetSessions between independent cases (never in app code).
@@ -15,7 +17,8 @@ const storage = { read: () => window.localStorage.getItem('echo-music:v1'), writ
   try { window.localStorage.setItem('echo-music:v1', value); return true; } catch { return false; }
 } };
 
-export interface PlaybackPort { release?(): Promise<void>; dispatch(intent: PlayerIntent): Promise<import('../domain/player').PlayerReceipt>; read(): ReturnType<PlaybackProjectionPort['read']>; projection(): ReturnType<PlayerReader['snapshot']>; collectionState?(): ReturnType<CollectionController['snapshot']>; }
+export interface PlaybackPort { release?(): Promise<void>; dispatch(intent: PlayerIntent): Promise<import('../domain/player').PlayerReceipt>; read(): ReturnType<PlaybackProjectionPort['read']>; projection(): ReturnType<PlayerReader['snapshot']>; collectionState?(): ReturnType<CollectionController['snapshot']>;
+  events?: import('../contracts/events').PlayerEventPort<import('../domain/player').PlayerReceipt>; }
 export interface Services extends PlaybackServices { release(): Promise<void>; collection: CollectionController; }
 export const ServicesContext = createContext<Services | null>(null);
 export type PlaybackServices = { player: PlayerController; reader: PlayerReader; commands: PlaybackCommands; playback: PlaybackPort };
@@ -28,8 +31,15 @@ export function useServices(): Services {
   if (!services) throw new Error('缺少音乐服务');
   return services;
 }
+export function PlaybackEventHost({ port, children }: PropsWithChildren<{ port: PlayerEventPort<PlayerReceipt> }>) {
+  useEffect(() => {
+    const unbind = bindPlaybackEvents(port);
+    return () => { unbind(); };
+  }, [port]);
+  return children;
+}
 export function MusicProviders({ children }: PropsWithChildren) {
-  const ref = useRef<{ services: Services; unsubscribe: () => void; release(): Promise<void> }>(null);
+  const ref = useRef<{ services: Services; unsubscribe: () => void; release(): Promise<void>; events: PlayerEventPort<PlayerReceipt> }>(null);
   if (!ref.current) {
     const tab = window.name;
     const recycled = tab ? sessions.get(tab) : undefined;
@@ -47,21 +57,20 @@ export function MusicProviders({ children }: PropsWithChildren) {
     const reader = new PlayerReader(player.snapshot());
     const port = new PlaybackProjectionPort(player, reader);
     const commands = new PlaybackCommands(port);
-    const playback: PlaybackPort & { release(): Promise<void> } = {
-      dispatch: (intent: PlayerIntent) => commands.dispatch(intent),
-      read: () => port.read(),
-      projection: reader.snapshot,
-      collectionState: collection.snapshot,
-      release: () => release(),
-    };
+    const events: PlayerEventPort<PlayerReceipt> = port;
+    const playback: PlaybackPort = { events, dispatch: (intent: PlayerIntent) => commands.dispatch(intent), read: events.read, projection: reader.snapshot };
     session.reader = reader;
     const unsubscribe = player.subscribe(() => reader.preview(player.snapshot()));
     const release = async () => { reader.dispose(); unsubscribe(); sessions.get(tab)?.reader?.dispose(); sessions.delete(tab); await playerBoundary.release(tab); };
 
     reader.preview(player.snapshot());
     const services: Services = { player, reader, commands, playback, collection, release };
-    ref.current = { services, release, unsubscribe }; mountObserver?.(services);
+    ref.current = { services, release, unsubscribe, events };
+    mountObserver?.(services);
   }
-  useEffect(() => () => { void ref.current?.release().catch(() => {}); }, []);
-  return <ServicesContext.Provider value={ref.current.services}>{children}</ServicesContext.Provider>;
+  useEffect(() => {
+    const current = ref.current;
+    return () => { void current?.release().catch(() => {}); };
+  }, []);
+  return <ServicesContext.Provider value={ref.current.services}><PlaybackEventHost port={ref.current.events}>{children}</PlaybackEventHost></ServicesContext.Provider>;
 }

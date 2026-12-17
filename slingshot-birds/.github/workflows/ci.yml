@@ -36,7 +36,7 @@ jobs:
         run: npx tsx scripts/generate-level-schema.ts --check && npm run validate:levels
 
       - name: Unit tests
-        run: npm run test:unit -- --coverage
+        run: npm run test:unit
 
       - name: Integration tests
         run: npm run test:integration
@@ -50,6 +50,9 @@ jobs:
       - name: i18n check
         run: node scripts/check-i18n.mjs
 
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium firefox webkit
+
       - name: E2E tests
         run: npm run test:e2e
 
@@ -62,6 +65,7 @@ jobs:
             - coverage/
             - reports/licenses.json
             - playwright-report/
-            - reports/playthrough/
+            - reports/playthroughs.json
+            - reports/perf-signal.json
             - reports/build-size.json
-          if-no-files-found: warn
+          if-no-files-found: error

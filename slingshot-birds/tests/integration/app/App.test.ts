@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   createApp,
+  type AppUi,
+  type UiRenderState,
   type AppAudio,
   type AppOptions,
   type AppRenderer,
@@ -8,7 +10,6 @@ import {
   type AppWindowLike,
   type VisibilityDocumentLike,
 } from '../../../src/app/App';
-import type { AppUi, UiRenderState } from '../../../src/app/BrowserUi';
 import {
   DebugPort,
   createTestDriver,

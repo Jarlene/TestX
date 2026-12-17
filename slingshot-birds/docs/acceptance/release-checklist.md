@@ -16,18 +16,19 @@
 - [ ] 2. 类型检查：`npm run typecheck`（`tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json`，严格模式零错误）。
 - [ ] 3. 静态检查：`npm run lint` + `npm run format:check` + `node scripts/check-imports.mjs`（ESLint 零 error、Prettier 格式一致、分层依赖方向合法）。
 - [ ] 4. 关卡 Schema 与注册表校验：`npx tsx scripts/generate-level-schema.ts --check` + `npm run validate:levels`（Schema 生成物与注册表一致；DR-05 规则 1–8；失败输出关卡 ID 与规则编号）。
-- [ ] 5. 单元测试：`npm run test:unit -- --coverage`（核心规则行覆盖率 ≥ 85%、整体 ≥ 70%；生成 `coverage/coverage-summary.json`）。
+- [ ] 5. 单元测试：`npm run test:unit`（脚本内含 `--coverage`；`vitest.config.ts` 配置覆盖率阈值：整体行覆盖率 ≥ 70%、`src/core/**/*.ts` 行覆盖率 ≥ 85%，低于阈值非零退出阻断合并；生成 `coverage/coverage-summary.json`。覆盖率分母为 Node 单元/集成测试覆盖的 `src/`，`src/ui/views/**` 由 Playwright E2E 覆盖不计入）。
 - [ ] 6. 集成测试：`npm run test:integration`（物理、存档、音频、资源加载与关卡控制集成）。
 - [ ] 7. 生产构建与产物门禁：`npm run build`（`prebuild` 再次执行关卡校验；`postbuild` 依次执行 `check-build`、`check-i18n`、`check-licenses`、`check-imports` 脚本：CSP 精确一致、无 source map、无 `eval`/`new Function`、首屏 gzip ≤ 3 MB、全部 gzip ≤ 10 MB、生产产物不含 `__SLINGSHOT_TEST__` 测试钩子）。
 - [ ] 8. 许可与依赖安全审计：`node scripts/check-licenses.mjs` + `npm audit --omit=dev --audit-level=high`（全部依赖许可在白名单内；生产依赖无 CVSS ≥ 7.0 漏洞；留存许可清单与审计输出）。
 - [ ] 9. 硬编码中文检查：`node scripts/check-i18n.mjs`（逻辑代码无散落硬编码中文，文案按 key 组织）。
-- [ ] 10. 端到端测试：`npm run test:e2e`（Chromium / WebKit / Firefox 三项目；使用测试构建；含 12 关真实输入通关与关键路径；测试钩子仅存在于测试构建）。
-- [ ] 11. 归档报告：归档以下 5 类报告并随发布留档：
+- [ ] 10. 端到端测试：先 `npx playwright install --with-deps chromium firefox webkit`，再 `npm run test:e2e`（Chromium / WebKit / Firefox 三项目；使用测试构建；含 12 关真实输入通关与关键路径；测试钩子仅存在于测试构建；HTML 报告输出到 `playwright-report/`）。
+- [ ] 11. 归档报告：归档以下报告并随发布留档（CI 上传步骤 `if-no-files-found: error`，任一报告缺失即失败）：
   - [ ] 覆盖率摘要（`coverage/` 下的 `coverage-summary.json` 等，对应步骤 5）
   - [ ] 许可证清单（`reports/licenses.json`，对应步骤 8）
   - [ ] E2E 报告（`playwright-report/`，对应步骤 10）
-  - [ ] 通关记录（`reports/playthroughs.json`，对应步骤 10；另含 `reports/perf-signal.json` 辅助信号）
-  - [ ] 构建体积报告（对应步骤 7 的 gzip 体积门禁结果；当前无独立报告文件，见 §4）
+  - [ ] 通关记录（`reports/playthroughs.json`，对应步骤 10）
+  - [ ] 性能回归信号（`reports/perf-signal.json`，对应步骤 10）
+  - [ ] 构建体积报告（`reports/build-size.json`，由步骤 7 `scripts/check-build.mjs` 生成）
 
 ### 1.2 执行约定
 
@@ -66,11 +67,10 @@
 以下项目当前未被自动化或人工验收覆盖，发布前必须补齐或由发布负责人书面确认处置方式：
 
 - 仅键盘完整通关 1-1 未覆盖：`tests/playthroughs/*.json` 与 `reports/playthroughs.json` 的 12 关通关记录均为 pointer 输入，无仅键盘完成 1-1 的自动化通关记录，也无人工仅键盘通关走查。
-- Firefox / WebKit 运行报告缺失：`playwright.config.ts` 定义了 chromium、firefox、webkit 三项目，但仓库仅留存 Chromium 报告；Firefox 与 WebKit 无运行通过记录（对应 CT-001、CT-005 阻塞）。
+- Firefox / WebKit 运行记录以 CI 归档为准：`playwright.config.ts` 定义了 chromium、firefox、webkit 三项目，CI 先执行 `npx playwright install --with-deps chromium firefox webkit` 再运行三项目并归档 `playwright-report/`；本地与发布前须以实际三项目 CI 运行结果为准（本记录未留存三项目运行通过记录，对应 CT-001、CT-005 阻塞）。
 - 最低版本浏览器与真机未覆盖：Chrome 80、Edge 79、Safari 13.1、Firefox 72 及移动真机冒烟均未执行，无对应记录（对应 CT-001～CT-005）。
 - npm audit 输出未归档：ST-004 引用 `npm audit --omit=dev --audit-level=high` 为 CI 门禁，但当前记录未获取并归档实际审计输出与漏洞扫描报告。
-- 构建体积报告未生成独立文件：`scripts/check-build.mjs` 在步骤 7 校验首屏/全部 gzip 体积门禁，但当前仓库无 `reports/build-size.json` 产物（CI 归档路径 `reports/build-size.json` 无对应生成脚本，`if-no-files-found: warn`）；需在发布前生成或调整归档约定。
-- CI 归档路径与实际通关报告路径不一致：`.github/workflows/ci.yml` 归档 `reports/playthrough/`，而实际通关记录为 `reports/playthroughs.json`；`reports/perf-signal.json` 未列入 CI 归档路径。发布前需确认归档内容完整。
+- 自动化运行报告不随仓库提交：`reports/` 与 `coverage/`、`playwright-report/` 均为运行时生成并被 `.gitignore` 忽略；CI 步骤 11 按固定路径归档 `reports/licenses.json`、`reports/build-size.json`、`reports/playthroughs.json`、`reports/perf-signal.json`、`coverage/`、`playwright-report/`（`if-no-files-found: error`），发布前须在 CI 运行记录中核对。
 - 人工验收记录全部未实测：性能、可靠性、安全、兼容性与可访问性人工验收项均处于阻塞状态（见 §3 与各验收记录），自动化测试与无头现代 Chromium 结果不能替代参考设备/真机人工验收。
 
 ## 5. 发布判定与签署

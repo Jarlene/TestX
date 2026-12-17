@@ -54,17 +54,17 @@ npm run preview
 
 ```bash
 npm run test             # 等价于 npm run test:unit && npm run test:integration
-npm run test:unit        # Vitest 单元测试（tests/unit）
+npm run test:unit        # Vitest 单元 + 集成测试并生成覆盖率报告（覆盖率阈值见 vitest.config.ts）
 npm run test:integration # Vitest 集成测试（tests/integration）
-npm run test:e2e         # Playwright 端到端测试（tests/e2e）
-npm run test:unit -- --coverage  # 生成覆盖率报告（CI 归档）
+npm run test:e2e         # Playwright 端到端测试（tests/e2e，Chromium/WebKit/Firefox）
+npx playwright install --with-deps chromium firefox webkit  # 本地或 CI 首次运行 E2E 前安装浏览器
 ```
 
-- 单元与集成测试使用 Vitest 5.1.2（Node 环境），不依赖浏览器或外部服务。
-- E2E 使用 Playwright 1.66.0，`playwright.config.ts` 定义 `chromium`、`firefox`、`webkit` 三个项目；`webServer` 会先执行 `npm run build:test`，再以 `npm run preview -- --port 4173 --strictPort` 提供测试构建。
+- 单元与集成测试使用 Vitest 5.1.2（Node 环境），不依赖浏览器或外部服务。`test:unit` 启用 `--coverage`，由 `vitest.config.ts` 的 v8 provider 生成 `coverage/coverage-summary.json` 并按阈值阻断：整体行覆盖率 ≥ 70%，`src/core/**/*.ts` 行覆盖率 ≥ 85%。覆盖率分母为 Node 单元/集成测试覆盖的 `src/`（`src/vite-env.d.ts` 与由 Playwright E2E 覆盖的 `src/ui/views/**` 不计入）。
+- E2E 使用 Playwright 1.66.0，`playwright.config.ts` 定义 `chromium`、`firefox`、`webkit` 三个项目并生成 `playwright-report/` HTML 报告；`webServer` 会先执行 `npm run build:test`，再以 `npm run preview -- --port 4173 --strictPort` 提供测试构建。CI 先执行 `npx playwright install --with-deps chromium firefox webkit` 再运行三项目。
 - 单元测试覆盖核心规则、物理适配、存档、输入、渲染与工具脚本；集成测试覆盖物理世界、存档服务、音频引擎、资源加载与关卡控制。
-- E2E 通关与性能回归信号写入 `reports/playthroughs.json` 与 `reports/perf-signal.json`。
-- 当前仓库留存的自动化报告均来自 Chromium；Firefox/WebKit 运行报告及人工验收项状态见 `docs/acceptance/`。
+- 构建与测试运行时生成 `reports/`（`licenses.json`、`build-size.json`、`playthroughs.json`、`perf-signal.json`），该目录已加入 `.gitignore` 不随仓库提交，由 CI 归档。
+- 自动化运行报告由 CI 执行后归档（Chromium/WebKit/Firefox）；人工验收项状态见 `docs/acceptance/`。
 
 ## 关卡校验与 Schema 生成
 
@@ -116,7 +116,7 @@ slingshot-birds/
 ├─ schemas/          level.schema.json
 ├─ public/assets/    原创图片、音频、manifest.json 与 LICENSES.md
 ├─ docs/acceptance/  人工验收记录与发布检查清单
-├─ reports/          许可清单、通关记录与性能回归信号
+├─ reports/          运行期生成的许可清单、构建体积、通关记录与性能回归信号（gitignore）
 ├─ .github/workflows/ci.yml  CI 门禁流水线
 ├─ dist/             构建产物（已 gitignore，不提交）
 └─ package.json / vite.config.ts / vitest.config.ts / playwright.config.ts / tsconfig*.json
@@ -136,29 +136,29 @@ slingshot-birds/
 
 ## 可用脚本（与 package.json 一致）
 
-| 脚本               | 命令                                                                                           | 说明                                             |
-| ------------------ | ---------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| `dev`              | `vite`                                                                                         | 本地开发服务器                                   |
-| `typecheck`        | `tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json`                          | 源码与脚本/配置文件的严格类型检查                |
-| `lint`             | `eslint .`                                                                                     | ESLint 检查（零 error 门禁）                     |
-| `check:imports`    | `node scripts/check-imports.mjs`                                                               | 分层依赖方向检查                                 |
-| `format:check`     | `prettier --check .`                                                                           | Prettier 格式检查                                |
-| `validate:levels`  | `tsx scripts/validate-levels.ts`                                                               | 关卡规则 1–8 校验                                |
-| `generate:schema`  | `tsx scripts/generate-level-schema.ts`                                                         | 生成 `schemas/level.schema.json`                 |
-| `prebuild`         | `npm run validate:levels`                                                                      | `build` 前自动执行关卡校验                       |
-| `build`            | `vite build`                                                                                   | 生产构建到 `dist/`                               |
-| `postbuild`        | `npm run check-build && npm run check-i18n && npm run check-licenses && npm run check-imports` | `build` 后自动执行产物、i18n、许可与导入检查     |
-| `check-build`      | `node scripts/check-build.mjs`                                                                 | 校验 CSP、体积、source map、禁用内容与资源授权   |
-| `check-i18n`       | `node scripts/check-i18n.mjs`                                                                  | 硬编码中文检查                                   |
-| `check-licenses`   | `node scripts/check-licenses.mjs`                                                              | 依赖许可白名单检查并输出 `reports/licenses.json` |
-| `build:check`      | `node scripts/check-build.mjs`                                                                 | `check-build` 的别名                             |
-| `test:unit`        | `vitest run tests/unit`                                                                        | 单元测试                                         |
-| `test:integration` | `vitest run tests/integration`                                                                 | 集成测试                                         |
-| `test:e2e`         | `playwright test`                                                                              | Playwright 端到端测试                            |
-| `preview`          | `vite preview`                                                                                 | 预览 `dist/` 构建产物                            |
-| `build:test`       | `vite build --mode test`                                                                       | 读取 `.env.test` 的测试构建                      |
-| `test`             | `npm run test:unit && npm run test:integration`                                                | 本地全量单元测试与集成测试                       |
-| `check-imports`    | `node scripts/check-imports.mjs`                                                               | `check:imports` 的别名                           |
+| 脚本               | 命令                                                                                           | 说明                                                                           |
+| ------------------ | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `dev`              | `vite`                                                                                         | 本地开发服务器                                                                 |
+| `typecheck`        | `tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json`                          | 源码与脚本/配置文件的严格类型检查                                              |
+| `lint`             | `eslint .`                                                                                     | ESLint 检查（零 error 门禁）                                                   |
+| `check:imports`    | `node scripts/check-imports.mjs`                                                               | 分层依赖方向检查                                                               |
+| `format:check`     | `prettier --check .`                                                                           | Prettier 格式检查                                                              |
+| `validate:levels`  | `tsx scripts/validate-levels.ts`                                                               | 关卡规则 1–8 校验                                                              |
+| `generate:schema`  | `tsx scripts/generate-level-schema.ts`                                                         | 生成 `schemas/level.schema.json`                                               |
+| `prebuild`         | `npm run validate:levels`                                                                      | `build` 前自动执行关卡校验                                                     |
+| `build`            | `vite build`                                                                                   | 生产构建到 `dist/`                                                             |
+| `postbuild`        | `npm run check-build && npm run check-i18n && npm run check-licenses && npm run check-imports` | `build` 后自动执行产物、i18n、许可与导入检查                                   |
+| `check-build`      | `node scripts/check-build.mjs`                                                                 | 校验 CSP、体积、source map、禁用内容与资源授权并输出 `reports/build-size.json` |
+| `check-i18n`       | `node scripts/check-i18n.mjs`                                                                  | 硬编码中文检查                                                                 |
+| `check-licenses`   | `node scripts/check-licenses.mjs`                                                              | 依赖许可白名单检查并输出 `reports/licenses.json`                               |
+| `build:check`      | `node scripts/check-build.mjs`                                                                 | `check-build` 的别名                                                           |
+| `test:unit`        | `vitest run --coverage`                                                                        | 单元+集成测试与覆盖率门禁（整体行 ≥70%、core 行 ≥85%）                         |
+| `test:integration` | `vitest run tests/integration`                                                                 | 集成测试                                                                       |
+| `test:e2e`         | `playwright test`                                                                              | Playwright 端到端测试                                                          |
+| `preview`          | `vite preview`                                                                                 | 预览 `dist/` 构建产物                                                          |
+| `build:test`       | `vite build --mode test`                                                                       | 读取 `.env.test` 的测试构建                                                    |
+| `test`             | `npm run test:unit && npm run test:integration`                                                | 本地全量单元测试与集成测试                                                     |
+| `check-imports`    | `node scripts/check-imports.mjs`                                                               | `check:imports` 的别名                                                         |
 
 ## 已知不支持项
 

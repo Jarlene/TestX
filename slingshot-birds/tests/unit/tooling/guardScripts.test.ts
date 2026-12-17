@@ -471,6 +471,16 @@ describe('TASK-002 静态门禁脚本', () => {
         createBuildFixture(root, defaultBuildOptions());
         const result = runGuard('check-build.mjs', root);
         expect(result.status, result.output).toBe(0);
+        const reportPath = join(root, 'reports/build-size.json');
+        expect(existsSync(reportPath), '应输出 reports/build-size.json').toBe(true);
+        const report = JSON.parse(readFileSync(reportPath, 'utf8')) as {
+          firstScreenGzipBytes: number;
+          totalGzipBytes: number;
+          passed: boolean;
+        };
+        expect(report.passed).toBe(true);
+        expect(report.totalGzipBytes).toBeGreaterThan(0);
+        expect(report.firstScreenGzipBytes).toBeGreaterThan(0);
       });
     });
 

@@ -154,16 +154,54 @@ const STAGES: readonly StageRequirement[] = [
   {
     id: 10,
     label: '端到端测试',
-    commands: [{ description: 'npm run test:e2e', pattern: /^npm\s+run\s+test:e2e(?:\s|$)/ }],
+    commands: [
+      {
+        description: 'npx playwright install --with-deps chromium firefox webkit',
+        pattern:
+          /^npx\s+playwright\s+install\s+--with-deps\b(?=.*\bchromium\b)(?=.*\bfirefox\b)(?=.*\bwebkit\b)/,
+      },
+      { description: 'npm run test:e2e', pattern: /^npm\s+run\s+test:e2e(?:\s|$)/ },
+    ],
   },
 ];
 
 const ARCHIVE_REQUIREMENTS: readonly ArchiveRequirement[] = [
-  { label: '覆盖率摘要', pattern: /coverage/i },
-  { label: '许可证清单', pattern: /licenses/i },
-  { label: 'E2E 报告', pattern: /playwright-report|e2e-report|reports\/e2e/i },
-  { label: '通关记录', pattern: /playthrough/i },
-  { label: '构建体积报告', pattern: /(?:build|bundle)[-_]?size|size[-_]?report|reports\/.*size/i },
+  { label: '覆盖率摘要', pattern: /(?:^|\n)coverage\/?(?=\n|$)/ },
+  { label: '许可证清单', pattern: /(?:^|\n)reports\/licenses\.json(?=\n|$)/ },
+  { label: 'E2E 报告', pattern: /(?:^|\n)playwright-report\/?(?=\n|$)/ },
+  { label: '通关记录', pattern: /(?:^|\n)reports\/playthroughs\.json(?=\n|$)/ },
+  { label: '性能回归信号', pattern: /(?:^|\n)reports\/perf-signal\.json(?=\n|$)/ },
+  { label: '构建体积报告', pattern: /(?:^|\n)reports\/build-size\.json(?=\n|$)/ },
+];
+
+// 每个归档报告必须在仓库内有真实生成者（脚本、测试或配置）。
+const REPORT_PRODUCERS: readonly { label: string; file: string; pattern: RegExp }[] = [
+  { label: '覆盖率摘要', file: 'vitest.config.ts', pattern: /json-summary/ },
+  {
+    label: '许可证清单',
+    file: 'scripts/check-licenses.mjs',
+    pattern: /(?:reports\/licenses\.json|['"]reports['"],\s*['"]licenses\.json['"])/,
+  },
+  {
+    label: 'E2E 报告',
+    file: 'playwright.config.ts',
+    pattern: /outputFolder:\s*['"]playwright-report['"]/,
+  },
+  {
+    label: '通关记录',
+    file: 'tests/e2e/levels.spec.ts',
+    pattern: /(?:reports\/playthroughs\.json|['"]reports['"],\s*['"]playthroughs\.json['"])/,
+  },
+  {
+    label: '性能回归信号',
+    file: 'tests/e2e/perf-signal.spec.ts',
+    pattern: /(?:reports\/perf-signal\.json|['"]reports['"],\s*['"]perf-signal\.json['"])/,
+  },
+  {
+    label: '构建体积报告',
+    file: 'scripts/check-build.mjs',
+    pattern: /(?:reports\/build-size\.json|['"]reports['"],\s*['"]build-size\.json['"])/,
+  },
 ];
 
 function validateFilterValue(trigger: string, filterKey: string, value: unknown): string | null {
@@ -430,6 +468,9 @@ function validateArchive(
   for (const step of archiveSteps) {
     const withValue = step.value['with'];
     if (isRecord(withValue)) {
+      if (withValue['if-no-files-found'] !== 'error') {
+        errors.push('阶段 11（归档报告）必须设置 if-no-files-found: error，报告缺失不得静默跳过');
+      }
       pathTexts.push(collectArchivePaths(withValue['path']));
     }
   }
@@ -440,6 +481,21 @@ function validateArchive(
       errors.push(`阶段 11（归档报告）缺少归档路径: ${requirement.label}`);
     }
   }
+}
+
+function validateReportProducers(root: string): string[] {
+  const errors: string[] = [];
+  for (const producer of REPORT_PRODUCERS) {
+    const filePath = join(root, producer.file);
+    if (!existsSync(filePath)) {
+      errors.push(`归档报告缺少生成者文件: ${producer.file}（${producer.label}）`);
+      continue;
+    }
+    if (!producer.pattern.test(readFileSync(filePath, 'utf8'))) {
+      errors.push(`归档报告 ${producer.label} 缺少生成逻辑: ${producer.file}`);
+    }
+  }
+  return errors;
 }
 
 function validateWorkflow(workflow: unknown): string[] {
@@ -497,7 +553,7 @@ function createValidWorkflow(): Record<string, unknown> {
             name: 'Validate level schema and registry',
             run: 'npx tsx scripts/generate-level-schema.ts --check && npm run validate:levels',
           },
-          { name: 'Unit tests', run: 'npm run test:unit -- --coverage' },
+          { name: 'Unit tests', run: 'npm run test:unit' },
           { name: 'Integration tests', run: 'npm run test:integration' },
           { name: 'Build and production checks', run: 'npm run build' },
           {
@@ -505,6 +561,10 @@ function createValidWorkflow(): Record<string, unknown> {
             run: 'node scripts/check-licenses.mjs && npm audit --omit=dev --audit-level=high',
           },
           { name: 'i18n check', run: 'node scripts/check-i18n.mjs' },
+          {
+            name: 'Install Playwright browsers',
+            run: 'npx playwright install --with-deps chromium firefox webkit',
+          },
           { name: 'E2E tests', run: 'npm run test:e2e' },
           {
             name: 'Archive reports',
@@ -515,10 +575,11 @@ function createValidWorkflow(): Record<string, unknown> {
                 'coverage/',
                 'reports/licenses.json',
                 'playwright-report/',
-                'reports/playthrough/',
+                'reports/playthroughs.json',
+                'reports/perf-signal.json',
                 'reports/build-size.json',
               ],
-              'if-no-files-found': 'warn',
+              'if-no-files-found': 'error',
             },
           },
         ],
@@ -633,7 +694,7 @@ const REQUIRED_STAGE_COMMANDS = [
     expected: '阶段 4（关卡 Schema 与注册表校验）缺少或顺序不符: 需要 npm run validate:levels',
   },
   {
-    unit: 'npm run test:unit -- --coverage',
+    unit: 'npm run test:unit',
     expected: '阶段 5（单元测试）缺少或顺序不符: 需要 npm run test:unit',
   },
   {
@@ -656,6 +717,11 @@ const REQUIRED_STAGE_COMMANDS = [
   {
     unit: 'node scripts/check-i18n.mjs',
     expected: '阶段 9（硬编码中文检查）缺少或顺序不符: 需要 node scripts/check-i18n.mjs',
+  },
+  {
+    unit: 'npx playwright install --with-deps chromium firefox webkit',
+    expected:
+      '阶段 10（端到端测试）缺少或顺序不符: 需要 npx playwright install --with-deps chromium firefox webkit',
   },
   {
     unit: 'npm run test:e2e',
@@ -876,7 +942,7 @@ describe('TASK-006 CI 流水线配置契约', () => {
       if (!Array.isArray(paths)) {
         throw new Error('夹具归档步骤缺少 path');
       }
-      withValue['path'] = paths.filter((item) => item !== 'reports/playthrough/');
+      withValue['path'] = paths.filter((item) => item !== 'reports/playthroughs.json');
       setSingleJobSteps(workflow, steps);
 
       expect(validateWorkflow(workflow)).toEqual(['阶段 11（归档报告）缺少归档路径: 通关记录']);
@@ -905,11 +971,102 @@ describe('TASK-006 CI 流水线配置契约', () => {
         with: {
           name: 'ci-reports-extra',
           path: paths.slice(2),
+          'if-no-files-found': 'error',
         },
       });
       setSingleJobSteps(workflow, steps);
 
       expect(validateWorkflow(workflow)).toEqual([]);
+    });
+
+    it('真实归档路径均由仓库内脚本/测试/配置生成', () => {
+      expect(validateReportProducers(projectRoot)).toEqual([]);
+    });
+
+    it('归档路径使用旧目录或不存在的报告路径时校验失败', () => {
+      const workflow = createValidWorkflow();
+      const steps = getSingleJobSteps(workflow);
+      const archiveStep = steps.find((step) => step['uses'] === 'actions/upload-artifact@v4');
+      if (archiveStep === undefined) {
+        throw new Error('夹具缺少归档步骤');
+      }
+      const withValue = archiveStep['with'];
+      if (!isRecord(withValue) || !Array.isArray(withValue['path'])) {
+        throw new Error('夹具归档步骤缺少 path');
+      }
+      withValue['path'] = withValue['path'].map((item) =>
+        item === 'reports/playthroughs.json' ? 'reports/playthrough/' : item,
+      );
+      setSingleJobSteps(workflow, steps);
+
+      expect(validateWorkflow(workflow)).toEqual(['阶段 11（归档报告）缺少归档路径: 通关记录']);
+    });
+
+    it('归档步骤使用 if-no-files-found: warn 时校验失败', () => {
+      const workflow = createValidWorkflow();
+      const steps = getSingleJobSteps(workflow);
+      const archiveStep = steps.find((step) => step['uses'] === 'actions/upload-artifact@v4');
+      if (archiveStep === undefined) {
+        throw new Error('夹具缺少归档步骤');
+      }
+      const withValue = archiveStep['with'];
+      if (!isRecord(withValue)) {
+        throw new Error('夹具归档步骤缺少 with');
+      }
+      withValue['if-no-files-found'] = 'warn';
+      setSingleJobSteps(workflow, steps);
+
+      expect(validateWorkflow(workflow)).toEqual([
+        '阶段 11（归档报告）必须设置 if-no-files-found: error，报告缺失不得静默跳过',
+      ]);
+    });
+
+    it('步骤 5 使用 npm run test:unit（脚本内启用覆盖率）且步骤 10 安装三种浏览器', () => {
+      const workflow = loadActualWorkflow();
+      const units = collectCommandUnits(collectSteps(workflow, [])).map((unit) => unit.command);
+      expect(units).toContain('npm run test:unit');
+      expect(units.some((command) => command.includes('test:unit -- --coverage'))).toBe(false);
+      const installIndex = units.indexOf(
+        'npx playwright install --with-deps chromium firefox webkit',
+      );
+      const e2eIndex = units.indexOf('npm run test:e2e');
+      expect(installIndex).toBeGreaterThanOrEqual(0);
+      expect(e2eIndex).toBeGreaterThan(installIndex);
+    });
+
+    it('test:unit 启用覆盖率且 vitest.config.ts 配置核心与整体行覆盖率阈值', () => {
+      const pkg = JSON.parse(readFileSync(join(projectRoot, 'package.json'), 'utf8')) as {
+        scripts?: Record<string, unknown>;
+      };
+      expect(String(pkg.scripts?.['test:unit'] ?? '')).toMatch(/vitest\s+run\s+--coverage/);
+      const vitestSource = readFileSync(join(projectRoot, 'vitest.config.ts'), 'utf8');
+      expect(vitestSource).toMatch(/provider:\s*'v8'/);
+      expect(vitestSource).toMatch(/lines:\s*70/);
+      expect(vitestSource).toMatch(/'src\/core\/\*\*\/\*\.ts':\s*\{\s*lines:\s*85/);
+    });
+
+    it('步骤 10 缺少浏览器安装或缺少任一浏览器时校验失败', () => {
+      const workflow = createValidWorkflow();
+      removeCommandUnit(workflow, 'npx playwright install --with-deps chromium firefox webkit');
+      expect(validateWorkflow(workflow)).toEqual([
+        '阶段 10（端到端测试）缺少或顺序不符: 需要 npx playwright install --with-deps chromium firefox webkit',
+      ]);
+
+      const missingFirefox = createValidWorkflow();
+      const steps = getSingleJobSteps(missingFirefox);
+      const installStep = steps.find(
+        (step) =>
+          typeof step['run'] === 'string' &&
+          String(step['run']).includes('playwright install --with-deps'),
+      );
+      if (installStep === undefined) {
+        throw new Error('夹具缺少浏览器安装步骤');
+      }
+      installStep['run'] = 'npx playwright install --with-deps chromium webkit';
+      setSingleJobSteps(missingFirefox, steps);
+      expect(validateWorkflow(missingFirefox)).toEqual([
+        '阶段 10（端到端测试）缺少或顺序不符: 需要 npx playwright install --with-deps chromium firefox webkit',
+      ]);
     });
   });
 

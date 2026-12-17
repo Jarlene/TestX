@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, sep } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
 const ROOT = process.cwd();
@@ -8,6 +8,7 @@ const DIST = join(ROOT, 'dist');
 const INDEX_HTML = join(DIST, 'index.html');
 const MANIFEST_PATH = join(DIST, 'assets', 'manifest.json');
 const LICENSES_PATH = join(DIST, 'assets', 'LICENSES.md');
+const BUILD_SIZE_REPORT_PATH = join(ROOT, 'reports', 'build-size.json');
 
 const EXACT_CSP =
   "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; object-src 'none'; base-uri 'none'";
@@ -184,6 +185,26 @@ function main() {
   if (firstScreenGzip > FIRST_SCREEN_GZIP_BUDGET) {
     errors.push(`首屏 gzip 体积超限: ${firstScreenGzip} > ${FIRST_SCREEN_GZIP_BUDGET}`);
   }
+
+  const report = {
+    firstScreenGzipBytes: firstScreenGzip,
+    firstScreenBudgetBytes: FIRST_SCREEN_GZIP_BUDGET,
+    totalGzipBytes: totalGzip,
+    totalBudgetBytes: TOTAL_GZIP_BUDGET,
+    distFileCount: distFiles.length,
+    firstScreenFileCount: firstScreenFiles.length,
+    passed: errors.length === 0,
+  };
+  const reportsDir = dirname(BUILD_SIZE_REPORT_PATH);
+  if (!existsSync(reportsDir)) {
+    mkdirSync(reportsDir, { recursive: true });
+  }
+  writeFileSync(
+    BUILD_SIZE_REPORT_PATH,
+    `${JSON.stringify(report, null, 2)}
+`,
+    'utf8',
+  );
 
   if (errors.length > 0) {
     for (const message of errors) {

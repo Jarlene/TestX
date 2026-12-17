@@ -19,6 +19,7 @@ export class PlayerReader {
   private listeners = new Set<() => void>();
   private epoch = 0;
   private stopped = false;
+  private releasing = false;
   constructor(initial: PlayerProjection) {
     if (!shape(initial)) throw new Error('Invalid player projection');
     this.current = initial;
@@ -51,6 +52,17 @@ export class PlayerReader {
   }
   private tokenRevision = 0;
   preview(projection: PlayerProjection): void { this.next(projection); }
+  /** Release begins: previews may show releasing/closed, but no action receipt may enter. */
+  beginRelease(): void { this.releasing = true; }
+  /** Log a synchronous controller receipt without allowing an older projection to overwrite. */
+  deliver(receipt: PlayerReceipt): boolean {
+    if (this.stopped || this.releasing || this.delivered.has(receipt)) return false;
+    if (!shape(receipt.projection)) return false;
+    this.delivered.add(receipt);
+    this.receipts = [...this.receipts, receipt];
+    this.next(receipt.projection);
+    return true;
+  }
   async publish(before: ProjectionToken, action: Promise<PlayerReceipt>): Promise<PlayerReceipt> {
     const receipt = await action;
     if (!shape(receipt.projection) || receipt.kind !== 'player'
@@ -59,16 +71,18 @@ export class PlayerReader {
       throw new Error('Invalid player receipt');
     }
     if (this.delivered.has(receipt)) throw new Error('Duplicate player receipt');
-    if (this.stopped || before.revision > receipt.projection.revision) return receipt;
-    this.delivered.add(receipt);
+    if (this.stopped || this.releasing || before.revision > receipt.projection.revision) return receipt;
     if (before.revision === receipt.projection.revision && before.epoch !== this.epoch) return receipt;
+    if (!shape(receipt.projection)) return receipt;
+    this.delivered.add(receipt);
+    // Keep every settled original receipt; next() still refuses to let an older
+    // projection overwrite a newer atomic read model.
     this.receipts = [...this.receipts, receipt];
     this.next(receipt.projection);
     return receipt;
   }
   dispose(): void {
     this.stopped = true;
-    this.current = Object.freeze({ ...this.current, phase: 'idle', message: 'Invalid player receipt', revision: this.current.revision + 1, actionId: '' });
-    this.receipts = []; this.listeners.clear();
+    this.listeners.clear();
   }
 }

@@ -3,20 +3,19 @@ import { Artwork, coverStyle } from './Artwork';
 import { Icon } from './Icons';
 import { detailPath } from '../app/router';
 import { usePlaybackActions } from './adapters/PlaybackContext';
-import { useServices } from '../app/services';
+import { useCollection } from '../app/services';
 import type { CatalogItem } from '../domain/catalog';
 
 export function PlayIcon({ playing, size = 17 }: { playing: boolean; size?: number }) {
   return <Icon name={playing ? 'pause' : 'play'} size={size}/>;
 }
 export function PlayButton({ item, compact = false, label, className = '' }: { item: CatalogItem; compact?: boolean; label?: string; className?: string }) {
-  const { reader, playback } = useServices();
-  const {play} = usePlaybackActions();
-  const playerState = useSyncExternalStore(reader.subscribe, playback.projection); const playing = playerState.phase === 'playing' && playerState.trackId === item.id;
-  return <button className={`listen ${playing ? 'is-playing' : ''} ${className}`} aria-label={`${playing ? '暂停' : '播放'} ${item.title}${item.kind === 'song' ? '' : ' 歌单'}`} aria-pressed={playing} data-listen={item.id} disabled={item.kind !== 'song'} onClick={() => void void play(playing ? { type: 'toggle' } : { type: 'start', trackId: item.id })}><PlayIcon playing={playing} size={compact ? 16 : 19}/>{!compact && (label ?? (item.kind === 'song' ? '播放' : '歌单'))}</button>;
+  const { play, subscribe, read } = usePlaybackActions();
+  const playerState = useSyncExternalStore(subscribe, read, read); const playing = playerState.phase === 'playing' && playerState.trackId === item.id;
+  return <button className={`listen ${playing ? 'is-playing' : ''} ${className}`} aria-label={`${playing ? '暂停' : '播放'} ${item.title}${item.kind === 'song' ? '' : ' 歌单'}`} aria-pressed={playing} data-listen={item.id} disabled={item.kind !== 'song'} onClick={() => void play(playing ? { type: 'toggle' } : { type: 'start', trackId: item.id })}><PlayIcon playing={playing} size={compact ? 16 : 19}/>{!compact && (label ?? (item.kind === 'song' ? '播放' : '歌单'))}</button>;
 }
 export function Cards({ items, className = '' }: { items: readonly CatalogItem[]; className?: string }) {
-  const { collection } = useServices();
+  const collection = useCollection();
   return <div className={`grid ${className}`}>{items.map(item => {
     const kind = item.kind === 'song' ? 'songs' : item.kind === 'playlist' ? 'playlists' : item.kind === 'album' ? 'albums' : 'artists';
     const liked = collection.snapshot()[kind].includes(item.id);

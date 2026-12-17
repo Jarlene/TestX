@@ -1,20 +1,23 @@
 import type { PlayerIntent, PlayerReceipt } from '../domain/player';
 import { PlayerReader, type ProjectionToken } from '../domain/player/PlayerReader';
-import type { EventEnvelope, EventReturn, PlayerEventPort } from '../contracts/events';
+import { validatePlaybackAnswer, type EventEnvelope, type EventReturn, type PlaybackCommandChannel, type PlayerEventPort } from '../contracts/events';
 
 /** Public seam: no backend knowledge, automatic retry, fabricated success or mutable verdict. */
-export class PlaybackCommands {
+export class PlaybackCommands implements PlaybackCommandChannel {
   private sequence = 0;
   constructor(private readonly port: PlayerEventPort<PlayerReceipt>) {}
+  async send(intent: PlayerIntent): Promise<{ answer: EventReturn<PlayerReceipt>; sequence: number }> {
+    const sequence = ++this.sequence;
+    const envelope: EventEnvelope = { event: { type: 'player', intent }, scope: 'player', sequence };
+    const answer = await this.port.send(envelope);
+    return { answer, sequence };
+  }
   dispatch = async (intent: PlayerIntent, _before?: ProjectionToken): Promise<PlayerReceipt> => {
-    const envelope: EventEnvelope = { event: { type: 'player', intent }, scope: 'player', sequence: ++this.sequence };
-    const returned = await this.port.send(envelope);
-    if (returned.domain !== 'player' || returned.scope !== 'player' || !returned.receipt || !returned.actionId) {
-      throw new Error('无效的公开事件回执');
-    }
-    return returned.receipt;
+    const { answer, sequence } = await this.send(intent);
+    return validatePlaybackAnswer(answer, sequence);
   };
 }
+
 /** Kept distinct from the public send: read does not submit an asynchronous gesture. */
 export class PlaybackProjectionPort implements PlayerEventPort<PlayerReceipt> {
   private sequence = 0;
@@ -33,7 +36,7 @@ export class PlaybackProjectionPort implements PlayerEventPort<PlayerReceipt> {
     const event = envelope.event;
     if (envelope.scope !== 'player' || event.type === 'release') throw new Error('请在服务边界释放播放器');
     if (event.type === 'read') return this.read();
-    if (envelope.sequence <= this.sequence) throw new Error('重复或过时的公开事件序号');
+    if (!Number.isSafeInteger(envelope.sequence) || envelope.sequence <= this.sequence) throw new Error('重复或过时的公开事件序号');
     this.sequence = envelope.sequence;
     const before = this.reader.stateToken();
     const pending = this.backend.dispatch(event.intent, before);
@@ -46,7 +49,7 @@ export class PlaybackProjectionPort implements PlayerEventPort<PlayerReceipt> {
     const original = await pending;
     // The mutation remains visible even if a quota/storage window is read-only.
     // A full log can still throw; the original public error is not replaced.
-    if (!this.reader.receiptLog().includes(original)) void this.reader.publish(this.reader.stateToken(), Promise.resolve(original)).catch(() => {});
+    this.reader.deliver(original);
     return this.response({ actionId: original.actionId, domain: 'player', version: original.version,
       result: original.result, receipt: original, projection: this.reader.publicReceipt(original).projection }, envelope);
   }

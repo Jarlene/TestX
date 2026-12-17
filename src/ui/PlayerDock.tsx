@@ -1,26 +1,16 @@
-﻿import { useSyncExternalStore, useEffect } from 'react';
+﻿import { useSyncExternalStore } from 'react';
 import { visibleAction } from '../app/commands';
 import { usePlaybackActions } from './adapters/PlaybackContext';
-import { useServices } from '../app/services';
+import { useCollection } from '../app/services';
 import { byId } from '../domain/catalog';
 import { formatTime } from '../domain/player';
 import { Artwork } from './Artwork';
 import { Icon } from './Icons';
 
 export function PlayerDock() {
-  const services = useServices();
-  const { reader, playback, collection } = services;
-  const {play} = usePlaybackActions();
-  const state = useSyncExternalStore(reader.subscribe, playback.projection);
-  useEffect(() => {
-    if (state.phase !== 'playing' || !services.player.driver) return;
-    const timer = window.setInterval(() => {
-      const from = services.player.driver.transportPosition?.();
-      if (from !== undefined) services.player.elapsed(from);
-      else services.player.elapsed((services.player.snapshot().position + .25));
-    }, 250);
-    return () => clearInterval(timer);
-  }, [reader, playback, state.phase, services.player]);
+  const collection = useCollection();
+  const { play, subscribe, read } = usePlaybackActions();
+  const state = useSyncExternalStore(subscribe, read, read);
   const liked = collection.snapshot().songs.includes(state.trackId ?? '');
   const item = state.trackId ? byId(state.trackId) : undefined;
   const pending = state.phase === 'checking' || state.phase === 'stopping';
@@ -45,4 +35,3 @@ export function PlayerDock() {
     <div className="dock-controls"><button className="icon-btn" disabled={!state.trackId} aria-label="收藏当前音乐" onClick={() => item && collection.toggle('songs', item.id, item.kind)}><Icon name={liked ? 'heartFill' : 'heart'} size={17}/></button><button className="icon-btn" aria-label={state.muted ? '取消静音' : '静音'} aria-pressed={state.muted} onClick={() => void play({ type: 'mute' })}><Icon name={state.muted ? 'mute' : 'volume'} size={19}/></button><input aria-label="音量" type="range" min="0" max="100" value={Math.round(state.volume * 100)} onChange={event => void play({ type: 'volume', value: Number(event.target.value) / 100 })} style={{ '--fill': `${state.volume * 100}%` } as React.CSSProperties}/><button className="icon-btn desk-only" aria-label="展开播放器" onClick={() => document.querySelector<HTMLButtonElement>('#sheet-toggle')?.click()}><Icon name="expand" size={16}/></button></div>
   </section>;
 }
-

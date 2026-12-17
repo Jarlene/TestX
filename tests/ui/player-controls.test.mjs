@@ -2,6 +2,9 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { PlaybackControls } from '../../src/ui/adapters/PlaybackControls';
+import { createPlaybackRuntime } from '../../src/app/playback';
+import { SynthHost, AudioElementHost, backendPair, deferred, tick as matrixTick, until } from '../helpers/player-matrix';
 
 // The only substitute is the browser audio host, with deferred completions.
 // App, cards/dock, real adapter, commands, Controller, Reader and both actual
@@ -172,5 +175,248 @@ describe.each([['SynthDriver'], ['SilentFallback']])('%s · assembled App', back
     expect(await result(0)).toMatchObject({ result: 'accepted' });
     expect(services.reader.snapshot().phase).toBe('playing');
     expect('AudioContext' in window).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Shared rule matrix across the two actual adapter paths, driven through the
+// public PlaybackControls adapter, real PlaybackCommands/ProjectionPort,
+// PlayerController, PlayerReader and original receipts.
+// ---------------------------------------------------------------------------
+describe.each([
+  ['SynthDriver · controlled AudioContext', 'synth'],
+  ['DemoAudio + AudioDecor · controlled HTMLAudioElement', 'demo'],
+])('%s · shared public playback rules', (label, kind) => {
+  let host, pair, runtime, api, view, controls;
+  const play = intent => api.actions.play(intent);
+
+  function armPause(error = null) {
+    const gate = deferred();
+    if (kind === 'synth') {
+      const before = host.suspendGates.length;
+      const wait = async () => {
+        await until(() => host.suspendGates.length > before, 'controlled suspend');
+        return host.lastSuspend();
+      };
+      return {
+        wait,
+        resolve: async () => { const g = await wait(); g.resolve(); },
+        reject: async () => { const g = await wait(); g.reject(error ?? new Error('受控停稳拒绝')); },
+      };
+    }
+    const state = { error: null };
+    controls.beforePause = async () => {
+      await gate.promise;
+      if (state.error) throw state.error;
+    };
+    return {
+      wait: async () => gate,
+      resolve: async () => { gate.resolve(); },
+      reject: async () => { state.error = error ?? new Error('受控停稳拒绝'); gate.resolve(); },
+    };
+  }
+  function armRelease() {
+    const gate = deferred();
+    if (kind === 'synth') {
+      host.closeGate = gate;
+      return { resolve: () => gate.resolve(), wait: async () => gate };
+    }
+    controls.beforeRelease = async () => { await gate.promise; };
+    return { resolve: () => gate.resolve(), wait: async () => gate };
+  }
+  function deferNextPlay() {
+    if (kind === 'synth') return host.deferNextResume();
+    return host.deferNextPlay();
+  }
+  async function waitForPlayPending(beforeResumes, beforePlays) {
+    if (kind === 'synth') await until(() => host.resumeGates.length > beforeResumes, 'controlled resume');
+    else await until(() => host.playGates.length > beforePlays, 'controlled element play');
+  }
+  function playLogCount() {
+    return kind === 'synth' ? host.log.filter(x => x === 'start').length : host.log.filter(x => x === 'play').length;
+  }
+
+  beforeEach(() => {
+    controls = { beforePause: null, afterPause: null, beforeRelease: null, afterRelease: null };
+    if (kind === 'synth') host = new SynthHost();
+    else { host = new AudioElementHost(); host.kind = 'demo'; host.decoratorHooks = controls; }
+    host.kind = host.kind ?? 'synth';
+    pair = backendPair(host);
+    runtime = createPlaybackRuntime(pair.driver);
+    api = { actions: null };
+    function Probe() {
+      return React.createElement(PlaybackControls, {
+        channel: runtime.commands,
+        subscribe: runtime.reader.subscribe,
+        read: runtime.reader.snapshot,
+      }, actions => { api.actions = actions; return null; });
+    }
+    view = render(React.createElement(Probe));
+  });
+
+  afterEach(async () => {
+    try { await runtime.release(); } catch { /* release rejection is not the test subject here */ }
+    view?.unmount();
+    cleanup();
+    host.restore();
+    Reflect.deleteProperty(window, 'AudioContext');
+  });
+
+  it('start → pause → resume preserves original receipts and the atomic read model', async () => {
+    const started = await play({ type: 'start', trackId: 'golden-hour' });
+    expect(started.result).toBe('accepted');
+    expect(started.projection).toMatchObject({ phase: 'playing', trackId: 'golden-hour' });
+    const pauseArm = armPause();
+    const pausePromise = play({ type: 'toggle' });
+    await pauseArm.wait();
+    await pauseArm.resolve();
+    const paused = await pausePromise;
+    expect(paused.result).toBe('accepted');
+    expect(paused.projection.phase).toBe('idle');
+    const resumed = await play({ type: 'start', trackId: 'golden-hour' });
+    expect(resumed.result).toBe('accepted');
+    expect(resumed.projection.phase).toBe('playing');
+    expect(runtime.reader.receiptLog()).toEqual(expect.arrayContaining([started, paused, resumed]));
+    for (const receipt of [started, paused, resumed]) {
+      expect(runtime.reader.receiptLog()).toContain(receipt);
+      expect(receipt.version).toBe(receipt.projection.revision);
+    }
+    expect(runtime.reader.snapshot()).toBe(resumed.projection);
+  });
+
+  it('settled start failure is retried from a fresh public start intent', async () => {
+    if (kind === 'synth') host.failResume = 1;
+    else host.failPlay = 1;
+    const failed = await play({ type: 'start', trackId: 'golden-hour' });
+    expect(failed.result).toBe('rejected');
+    expect(failed.projection).toMatchObject({ phase: 'error', failedId: 'golden-hour', trackId: null });
+    const retry = await play({ type: 'start', trackId: 'golden-hour' });
+    expect(retry.result).toBe('accepted');
+    expect(retry.projection.phase).toBe('playing');
+    expect(runtime.reader.receiptLog()).toEqual(expect.arrayContaining([failed, retry]));
+    expect(runtime.reader.snapshot()).toBe(retry.projection);
+  });
+
+  it('longest path: in-flight initial resume → pause → same-object retry rejects when stop rejects', async () => {
+    if (kind === 'synth') host.suspendMode = 'reject';
+    const pauseArm = kind === 'demo' ? armPause() : null;
+    const beforeResumes = kind === 'synth' ? host.resumeGates.length : 0;
+    const beforePlays = kind === 'demo' ? host.playGates.length : 0;
+    const playGate = deferNextPlay();
+    const initialPromise = play({ type: 'start', trackId: 'golden-hour' });
+    await waitForPlayPending(beforeResumes, beforePlays);
+    expect(runtime.reader.snapshot().phase).toBe('checking');
+    const pausePromise = play({ type: 'toggle' });
+    await matrixTick();
+    expect(runtime.reader.snapshot().phase).toBe('stopping');
+    const retryPromise = play({ type: 'start', trackId: 'golden-hour' });
+    await matrixTick();
+    playGate.resolve();
+    const initial = await initialPromise;
+    expect(initial.result).toBe('rejected');
+    if (pauseArm) {
+      await pauseArm.wait();
+      await pauseArm.reject();
+    } else {
+      await until(() => host.log.filter(x => x === 'suspend').length >= 2, 'play cleanup suspend and stop suspend');
+    }
+    const retry = await retryPromise;
+    const pause = await pausePromise;
+    expect(retry.result).toBe('rejected');
+    expect(retry.projection).toMatchObject({ phase: 'error', failedId: 'golden-hour', trackId: null });
+    expect(pause.result).toBe('rejected');
+    expect(playLogCount()).toBeLessThanOrEqual(kind === 'synth' ? 0 : 1);
+    expect(runtime.reader.snapshot()).toEqual(retry.projection);
+
+    const recovery = await play({ type: 'start', trackId: 'golden-hour' });
+    expect(recovery.result).toBe('accepted');
+    expect(recovery.projection.phase).toBe('playing');
+    expect(runtime.reader.receiptLog()).toEqual(expect.arrayContaining([initial, pause, retry, recovery]));
+    expect(runtime.reader.snapshot()).toBe(recovery.projection);
+  });
+
+  it('longest path: in-flight initial resume → pause → same-object retry accepts only after stop confirms', async () => {
+    if (kind === 'synth') host.suspendMode = 'resolve';
+    const pauseArm = kind === 'demo' ? armPause() : null;
+    const beforeResumes = kind === 'synth' ? host.resumeGates.length : 0;
+    const beforePlays = kind === 'demo' ? host.playGates.length : 0;
+    const playGate = deferNextPlay();
+    const initialPromise = play({ type: 'start', trackId: 'golden-hour' });
+    await waitForPlayPending(beforeResumes, beforePlays);
+    const pausePromise = play({ type: 'toggle' });
+    await matrixTick();
+    const retryPromise = play({ type: 'start', trackId: 'golden-hour' });
+    await matrixTick();
+    playGate.resolve();
+    const initial = await initialPromise;
+    expect(initial.result).toBe('rejected');
+    if (pauseArm) {
+      await pauseArm.wait();
+      await pauseArm.resolve();
+    } else {
+      await until(() => host.log.filter(x => x === 'suspend').length >= 1, 'play cleanup suspend');
+    }
+    const retry = await retryPromise;
+    const pause = await pausePromise;
+    expect(retry.result).toBe('accepted');
+    expect(retry.projection).toMatchObject({ phase: 'playing', trackId: 'golden-hour' });
+    expect(pause.result).toBe('rejected');
+    expect(runtime.reader.snapshot()).toBe(retry.projection);
+    expect(runtime.reader.receiptLog()).toEqual(expect.arrayContaining([initial, pause, retry]));
+  });
+
+  it('expiry physical-stop rejection keeps the failed identity actionable and a retry starts', async () => {
+    const started = await play({ type: 'start', trackId: 'golden-hour' });
+    expect(started.result).toBe('accepted');
+    const pauseArm = armPause();
+    runtime.player.elapsed(36);
+    expect(runtime.reader.snapshot().phase).toBe('stopping');
+    await pauseArm.wait();
+    await pauseArm.reject(new Error('受控到期停稳拒绝'));
+    await matrixTick();
+    expect(runtime.reader.snapshot()).toMatchObject({ phase: 'error', failedId: 'golden-hour', trackId: null });
+    expect(runtime.reader.receiptLog()).toHaveLength(1);
+    const retry = await play({ type: 'start', trackId: 'golden-hour' });
+    expect(retry.result).toBe('accepted');
+    expect(retry.projection.phase).toBe('playing');
+    expect(runtime.reader.receiptLog()).toEqual(expect.arrayContaining([started, retry]));
+    expect(runtime.reader.receiptLog()).toHaveLength(2);
+  });
+
+  it('release pending rejects attempts, confirms closed and seals the original receipt log', async () => {
+    const first = await play({ type: 'start', trackId: 'golden-hour' });
+    expect(first.result).toBe('accepted');
+    const releaseArm = armRelease();
+    const releasing = runtime.release();
+    await matrixTick();
+    expect(runtime.reader.snapshot().message).toBe('正在释放播放器…');
+    const during = await play({ type: 'start', trackId: 'blue-hour' });
+    expect(during.result).toBe('rejected');
+    expect(during.reason).toContain('正在释放');
+    releaseArm.resolve();
+    await releasing;
+    expect(runtime.reader.snapshot().message).toBe('播放器已释放，请重新开始试听');
+    const after = await play({ type: 'toggle' });
+    expect(after.result).toBe('rejected');
+    expect(after.reason).toContain('已释放');
+    expect(runtime.reader.receiptLog()).toEqual([first]);
+  });
+
+  it('a late play refusal after release cannot alter closed output or enter the receipt log', async () => {
+    const beforeResumes = kind === 'synth' ? host.resumeGates.length : 0;
+    const beforePlays = kind === 'demo' ? host.playGates.length : 0;
+    const playGate = deferNextPlay();
+    const pendingStart = play({ type: 'start', trackId: 'golden-hour' });
+    await waitForPlayPending(beforeResumes, beforePlays);
+    const releaseArm = armRelease();
+    const releasing = runtime.release();
+    await matrixTick();
+    releaseArm.resolve();
+    await releasing;
+    playGate.reject(new Error('late controlled refusal'));
+    const late = await pendingStart;
+    expect(late.result).toBe('rejected');
+    expect(runtime.reader.snapshot().message).toBe('播放器已释放，请重新开始试听');
+    expect(runtime.reader.receiptLog()).toEqual([]);
   });
 });

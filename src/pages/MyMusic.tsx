@@ -2,13 +2,15 @@ import { useState, useSyncExternalStore } from 'react';
 import { byId } from '../domain/catalog';
 import { Artwork } from '../ui/Artwork';
 import type { CollectionKind } from '../domain/collection';
-import { useServices } from '../app/services';
+import { useCollection } from '../app/services';
+import { usePlaybackActions } from '../ui/adapters/PlaybackContext';
 import { Cards, PlayButton, SectionHead } from '../ui/Cards';
 import { Icon } from '../ui/Icons';
 import { detailPath } from '../app/router';
 
 export default function MyMusic() {
-  const { collection, player } = useServices();
+  const collection = useCollection();
+  const { play } = usePlaybackActions();
   const state = useSyncExternalStore(collection.subscribe, collection.snapshot);
   const [tab, setTab] = useState<CollectionKind>('songs'); const [confirm, setConfirm] = useState(false);
   const preferences = state.preferences;
@@ -26,7 +28,7 @@ export default function MyMusic() {
       {!active.length && state.songs.length > 0 && tab !== 'songs' && <div className="liked-jump"><b>我已经收藏了 {state.songs.length} 首喜欢的歌。</b><button onClick={() => setTab('songs')}>看看单曲 <Icon name="arrow" size={12}/></button></div>}
     </section>
     <section className="preferences" aria-label="聆听偏好"><SectionHead title="按你的方式聆听" sub="偏好保存在本机，不会跟随其他账号或浏览器。"/><div className="preference-grid">
-      <label className="pref-card"><span><b>试听音量</b><small>当前 {Math.round(preferences.volume * 100)}% · 同步到播放器</small></span><input aria-label="偏好试听音量" type="range" min="0" max="100" value={Math.round(preferences.volume * 100)} onChange={event => { const volume = Number(event.target.value) / 100; apply(preferences.reduceMotion); const result = collection.prefer({ volume }); if (result.status === 'ready') void player.dispatch({ type: 'volume', value: volume }); }}/></label>
+      <label className="pref-card"><span><b>试听音量</b><small>当前 {Math.round(preferences.volume * 100)}% · 同步到播放器</small></span><input aria-label="偏好试听音量" type="range" min="0" max="100" value={Math.round(preferences.volume * 100)} onChange={event => { const volume = Number(event.target.value) / 100; apply(preferences.reduceMotion); const result = collection.prefer({ volume }); if (result.status === 'ready') void play({ type: 'volume', value: volume }); }}/></label>
       <div className="pref-card"><span><b>动效强度</b><small>{preferences.reduceMotion ? '已减少页面动效' : '跟随音乐，轻轻流动'}</small></span><div className="segmented"><button aria-pressed={preferences.soundEffect === 'loud'} onClick={() => collection.prefer({ soundEffect: 'loud' })}>饱满</button><button aria-pressed={preferences.soundEffect === 'subtle'} onClick={() => collection.prefer({ soundEffect: 'subtle' })}>轻柔</button></div></div>
       <label className="pref-card pref-switch"><span><b>减少动态效果</b><small>减少视觉运动，不影响试听与收藏</small></span><input type="checkbox" checked={preferences.reduceMotion} onChange={event => { collection.prefer({ reduceMotion: event.target.checked }); apply(event.target.checked); }} role="switch"/></label>
     </div></section>

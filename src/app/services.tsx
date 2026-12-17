@@ -1,13 +1,13 @@
 import { createContext, useContext, useEffect, useRef } from 'react';
 import type { PropsWithChildren } from 'react';
 import { PlayerController, playerBoundary } from '../domain/player';
+import type { PlayerIntent, PlayerProjection, PlayerReceipt } from '../domain/player';
 import { PlayerReader } from '../domain/player/PlayerReader';
 import { PlaybackCommands, PlaybackProjectionPort } from './commands';
+import { createPlaybackRuntime, type PlaybackRuntime } from './playback';
 import { CollectionController } from '../domain/collection';
 import { SilentFallback, SynthDriver, type AudioDriver } from '../platform/media';
-import type { PlayerIntent } from '../domain/player';
-import { bindPlaybackEvents, type PlayerEventPort } from '../contracts/events';
-import type { PlayerReceipt } from '../domain/player';
+import type { PlayerEventPort } from '../contracts/events';
 
 export type Session = { player: PlayerController; reader?: PlayerReader; collection: CollectionController };
 // Test cleanup may call resetSessions between independent cases (never in app code).
@@ -17,10 +17,16 @@ const storage = { read: () => window.localStorage.getItem('echo-music:v1'), writ
   try { window.localStorage.setItem('echo-music:v1', value); return true; } catch { return false; }
 } };
 
-export interface PlaybackPort { release?(): Promise<void>; dispatch(intent: PlayerIntent): Promise<import('../domain/player').PlayerReceipt>; read(): ReturnType<PlaybackProjectionPort['read']>; projection(): ReturnType<PlayerReader['snapshot']>; collectionState?(): ReturnType<CollectionController['snapshot']>;
-  events?: import('../contracts/events').PlayerEventPort<import('../domain/player').PlayerReceipt>; }
+export interface PlaybackPort {
+  release?(): Promise<void>;
+  dispatch(intent: PlayerIntent): Promise<PlayerReceipt>;
+  read(): ReturnType<PlaybackProjectionPort['read']>;
+  projection(): PlayerProjection;
+  events?: PlayerEventPort<PlayerReceipt>;
+}
 export interface Services extends PlaybackServices { release(): Promise<void>; collection: CollectionController; }
 export const ServicesContext = createContext<Services | null>(null);
+export const CollectionContext = createContext<CollectionController | null>(null);
 export type PlaybackServices = { player: PlayerController; reader: PlayerReader; commands: PlaybackCommands; playback: PlaybackPort };
 export const PlaybackContext = createContext<PlaybackServices | null>(null);
 /** App-private mounting seam; not exported through the production barrel or public control API. */
@@ -31,15 +37,13 @@ export function useServices(): Services {
   if (!services) throw new Error('缺少音乐服务');
   return services;
 }
-export function PlaybackEventHost({ port, children }: PropsWithChildren<{ port: PlayerEventPort<PlayerReceipt> }>) {
-  useEffect(() => {
-    const unbind = bindPlaybackEvents(port);
-    return () => { unbind(); };
-  }, [port]);
-  return children;
+export function useCollection(): CollectionController {
+  const collection = useContext(CollectionContext);
+  if (!collection) throw new Error('缺少音乐服务');
+  return collection;
 }
 export function MusicProviders({ children }: PropsWithChildren) {
-  const ref = useRef<{ services: Services; unsubscribe: () => void; release(): Promise<void>; events: PlayerEventPort<PlayerReceipt> }>(null);
+  const ref = useRef<{ services: Services; runtime: PlaybackRuntime; release(): Promise<void> }>(null);
   if (!ref.current) {
     const tab = window.name;
     const recycled = tab ? sessions.get(tab) : undefined;
@@ -52,25 +56,37 @@ export function MusicProviders({ children }: PropsWithChildren) {
     const session: Session = { player: live.player, collection, ...(recycled ? { reader: recycled.reader } : {}) };
     if (tab) sessions.set(tab, session);
     const player = live.player;
-    // Reader ownership follows this React mount; a remount starts with no old
-    // receipts. The tab-scoped backend/controller retain their live slot.
-    const reader = new PlayerReader(player.snapshot());
-    const port = new PlaybackProjectionPort(player, reader);
-    const commands = new PlaybackCommands(port);
-    const events: PlayerEventPort<PlayerReceipt> = port;
-    const playback: PlaybackPort = { events, dispatch: (intent: PlayerIntent) => commands.dispatch(intent), read: events.read, projection: reader.snapshot };
-    session.reader = reader;
-    const unsubscribe = player.subscribe(() => reader.preview(player.snapshot()));
-    const release = async () => { reader.dispose(); unsubscribe(); sessions.get(tab)?.reader?.dispose(); sessions.delete(tab); await playerBoundary.release(tab); };
-
-    reader.preview(player.snapshot());
-    const services: Services = { player, reader, commands, playback, collection, release };
-    ref.current = { services, release, unsubscribe, events };
+    // Each mount owns its own reader, command sequence and public port. A
+    // remount starts with no old receipts; the tab-scoped backend keeps its slot.
+    const runtime = createPlaybackRuntime(player, () => playerBoundary.release(tab));
+    session.reader = runtime.reader;
+    const playback: PlaybackPort = { events: runtime.events, dispatch: (intent: PlayerIntent) => runtime.commands.dispatch(intent), read: runtime.events.read, projection: runtime.reader.snapshot };
+    const services: Services = { player, reader: runtime.reader, commands: runtime.commands, playback, collection, release: runtime.release };
+    ref.current = { services, runtime, release: runtime.release };
     mountObserver?.(services);
   }
+  const current = ref.current;
   useEffect(() => {
-    const current = ref.current;
-    return () => { void current?.release().catch(() => {}); };
-  }, []);
-  return <ServicesContext.Provider value={ref.current.services}><PlaybackEventHost port={ref.current.events}>{children}</PlaybackEventHost></ServicesContext.Provider>;
+    return () => { void current.release().catch(() => {}); };
+  }, [current]);
+  useEffect(() => {
+    const runtime = current.runtime;
+    const player = runtime.player;
+    let timer: number | undefined;
+    const stop = () => { if (timer !== undefined) { window.clearInterval(timer); timer = undefined; } };
+    const sync = () => {
+      if (runtime.reader.snapshot().phase === 'playing') {
+        if (timer === undefined) {
+          timer = window.setInterval(() => {
+            const from = player.driver.transportPosition?.();
+            player.elapsed(from !== undefined ? from : player.snapshot().position + .25);
+          }, 250);
+        }
+      } else stop();
+    };
+    const unsubscribe = runtime.reader.subscribe(sync);
+    sync();
+    return () => { unsubscribe(); stop(); };
+  }, [current]);
+  return <ServicesContext.Provider value={current.services}><CollectionContext.Provider value={current.services.collection}>{children}</CollectionContext.Provider></ServicesContext.Provider>;
 }

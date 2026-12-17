@@ -19,14 +19,14 @@ import { useServices } from './app/services';
 import { PlaybackControls } from './ui/adapters/PlaybackControls';
 import { PlaybackShellContext, type PlaybackActions } from './ui/adapters/PlaybackContext';
 
-function Shell({ play, projection }: PlaybackActions) {
+function Shell(actions: PlaybackActions) {
   const route = useRoute(); const [menu, setMenu] = useState(false); const [sheet, setSheet] = useState(false);
   const [dialog, setDialog] = useState<'login' | 'qr' | null>(null); const [toastText, setToastText] = useState('');
   const { collection } = useServices();
   useEffect(() => { document.body.classList.toggle('reduce-motion', collection.snapshot().preferences.reduceMotion); }, [collection]);
   useEffect(() => { if (!toastText) return; const timer = setTimeout(() => setToastText(''), 4200); return () => clearTimeout(timer); }, [toastText]);
   useEffect(() => { window.scrollTo({ top: 0 }); document.body.classList.remove('modal-open'); }, [route]);
-  return <PlaybackShellContext.Provider value={{ play, projection }}><div className="app-shell">
+  return <PlaybackShellContext.Provider value={actions}><div className="app-shell">
     <a className="top-skip" href="#content">跳至页面内容</a>
     <Sidebar route={route} close={() => setMenu(false)} login={() => setDialog('login')} qr={() => setDialog('qr')}/>
     {menu && <div className="mobile-scrim" aria-hidden="true" onClick={() => setMenu(false)}/>}
@@ -50,7 +50,7 @@ function Shell({ play, projection }: PlaybackActions) {
   </div></PlaybackShellContext.Provider>;
 }
 export function MusicPage() {
-  const { reader } = useServices();
-  return <PlaybackControls subscribe={reader.subscribe} read={reader.snapshot}>{(actions) => <Shell {...actions}/>}</PlaybackControls>;
+  const { reader, commands } = useServices();
+  return <PlaybackControls channel={commands} subscribe={reader.subscribe} read={reader.snapshot}>{(actions) => <Shell {...actions}/>}</PlaybackControls>;
 }
 export function App() { return <StrictMode><MusicProviders><MusicPage/></MusicProviders></StrictMode>; }

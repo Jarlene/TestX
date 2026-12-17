@@ -6,7 +6,7 @@ export type PlayerEvent =
 
 export type EventEnvelope<E = PlayerEvent> = {
   readonly event: E;
-  /** Adapter-wide sequence, independent of controller action ids. */
+  /** Per-channel sequence, independent of controller action ids. */
   readonly sequence: number;
   readonly scope: 'player';
 };
@@ -28,16 +28,34 @@ export interface PlayerEventPort<R> {
   read(): EventReturn<R>;
 }
 
-/** One transport-local sequence domain shared by every independently routed control surface. */
-let sequence = 0;
-let bound: PlayerEventPort<import('../domain/player').PlayerReceipt> | null = null;
-export function bindPlaybackEvents(port: PlayerEventPort<import('../domain/player').PlayerReceipt>): () => void {
-  const previous = bound;
-  bound = port;
-  return () => { if (bound === port) bound = previous; };
+/** Structural seam consumed by a control adapter; no module-global binding. */
+export interface PlaybackCommandChannel {
+  send(intent: import('../domain/player').PlayerIntent): Promise<{ answer: EventReturn<import('../domain/player').PlayerReceipt>; sequence: number }>;
 }
-export const nextPlaybackEventSequence = () => ++sequence;
-export const PLAYBACK_EVENT_PORT: PlayerEventPort<import('../domain/player').PlayerReceipt> = Object.freeze({
-  send: (envelope: EventEnvelope) => bound ? bound.send(envelope) : Promise.reject(new Error('此控件未接入受控播放宿主')),
-  read: () => { if (!bound) throw new Error('此控件未接入受控播放宿主'); return bound.read(); },
-});
+
+/** One channel owns its own monotone sequence; two assemblies never share state. */
+export class PlaybackEventChannel {
+  private sequence = 0;
+  constructor(private readonly port: PlayerEventPort<import('../domain/player').PlayerReceipt>) {}
+  async send(intent: import('../domain/player').PlayerIntent) {
+    const sequence = ++this.sequence;
+    const envelope: EventEnvelope = { event: { type: 'player', intent }, scope: 'player', sequence };
+    const answer = await this.port.send(envelope);
+    return { answer, sequence };
+  }
+  read() { return this.port.read(); }
+}
+
+/** Check the public return envelope and hand back the domain's original receipt. */
+export function validatePlaybackAnswer(
+  answer: EventReturn<import('../domain/player').PlayerReceipt>,
+  sequence: number,
+): import('../domain/player').PlayerReceipt {
+  if (answer.domain !== 'player' || answer.scope !== 'player' || answer.sequence !== sequence
+    || !answer.receipt || !answer.actionId || answer.actionId !== answer.receipt.actionId
+    || answer.version !== answer.receipt.version
+    || (answer.result !== undefined && answer.result !== answer.receipt.result)) {
+    throw new Error('无效的公开事件回执');
+  }
+  return answer.receipt;
+}

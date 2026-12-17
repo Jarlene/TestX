@@ -8,9 +8,9 @@ import { Icon } from './Icons';
 import { Dialog } from './Dialogs';
 
 export function PlayerSheet({ open, close }: { open: boolean; close: () => void }) {
-  const { reader, playback, release } = useServices();
-  const {play} = usePlaybackActions();
-  const state = useSyncExternalStore(reader.subscribe, playback.projection);
+  const { release } = useServices();
+  const { play, subscribe, read } = usePlaybackActions();
+  const state = useSyncExternalStore(subscribe, read, read);
   const item = state.trackId ? byId(state.trackId) : undefined;
   const pending = state.phase === 'checking' || state.phase === 'stopping';
   return <Dialog open={open} close={close} title="沉浸播放" className="player-sheet">

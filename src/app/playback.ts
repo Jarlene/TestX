@@ -1,5 +1,4 @@
 import { PlayerController } from '../domain/player';
-import type { PlayerReceipt } from '../domain/player';
 import { PlayerReader } from '../domain/player/PlayerReader';
 import type { AudioDriver } from '../platform/media';
 import type { PlayerEventPort } from '../contracts/events';
@@ -9,7 +8,7 @@ export interface PlaybackRuntime {
   readonly player: PlayerController;
   readonly reader: PlayerReader;
   readonly commands: PlaybackCommands;
-  readonly events: PlayerEventPort<PlayerReceipt>;
+  readonly events: PlayerEventPort;
   release(): Promise<void>;
 }
 

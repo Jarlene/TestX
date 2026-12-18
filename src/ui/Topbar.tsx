@@ -24,7 +24,7 @@ export function Topbar({ route, menu, openMenu, login, qr, toast }: { route: Rou
     setNotice(''); window.location.hash = routeHash({ page: 'results', query: cleaned });
   };
   return <header className="topbar">
-    <div className="top-prefix"><button className="mobile-menu icon-btn" aria-label="打开导航" aria-expanded={menu} onClick={openMenu}><span className="burger"/></button><button className="icon-btn nav-back" aria-label="后退" onClick={() => window.history.back()}><Icon name="back"/></button><button className="icon-btn" aria-label="前进" onClick={() => window.history.forward()}><Icon name="forward"/></button></div>
+    <div className="top-prefix"><button className="mobile-menu icon-btn" aria-label={menu ? '关闭导航' : '打开导航'} aria-expanded={menu} onClick={openMenu}><span className="burger"/></button><button className="icon-btn nav-back" aria-label="后退" onClick={() => window.history.back()}><Icon name="back"/></button><button className="icon-btn" aria-label="前进" onClick={() => window.history.forward()}><Icon name="forward"/></button></div>
     <form className="search-form" role="search" onSubmit={submit} noValidate><Icon name="search" size={19}/><input ref={input} type="search" aria-label="搜索音乐" aria-describedby={notice ? 'search-note' : undefined} maxLength={120} placeholder="搜索你喜欢的音乐" value={query} onChange={event => { setQuery(event.target.value); setNotice(''); }}/><button type="submit" className="go" aria-label="搜索"><Icon name="arrow" size={16}/></button></form>
     {notice && <span className="sr-only" id="search-note" role="status">{notice}</span>}
     <div className="top-actions">

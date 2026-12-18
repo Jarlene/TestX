@@ -22,7 +22,7 @@ export interface PlaybackPort {
   dispatch(intent: PlayerIntent): Promise<PlayerReceipt>;
   read(): ReturnType<PlaybackProjectionPort['read']>;
   projection(): PlayerProjection;
-  events?: PlayerEventPort<PlayerReceipt>;
+  events?: PlayerEventPort;
 }
 export interface Services extends PlaybackServices { release(): Promise<void>; collection: CollectionController; }
 export const ServicesContext = createContext<Services | null>(null);

@@ -11,8 +11,9 @@ describe('catalog and hash routes', () => {
   });
   it('roundtrips encoded routes and preserves invalid path errors', () => {
     for (const route of [{ page: 'results', query: 'Golden Hour' }, { page: 'detail', id: 'spring-letter' }, { page: 'genre', genre: '治愈' }]) {
-      expect(parseRoute(routeHash(route))).toEqual(route.page === 'results' ? { page: 'home' } : route);
+      expect(parseRoute(routeHash(route))).toEqual(route);
     }
+    expect(parseRoute('#/search/Golden%20Hour')).toEqual({ page: 'results', query: 'Golden Hour' });
     expect(parseRoute('#/unknown')).toEqual({ page: 'home' });
     expect(() => parseRoute('#/detail/%E0%A4%A')).toThrow();
   });

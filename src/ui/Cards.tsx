@@ -16,9 +16,10 @@ export function PlayButton({ item, compact = false, label, className = '' }: { i
 }
 export function Cards({ items, className = '' }: { items: readonly CatalogItem[]; className?: string }) {
   const collection = useCollection();
+  const library = useSyncExternalStore(collection.subscribe, collection.snapshot, collection.snapshot);
   return <div className={`grid ${className}`}>{items.map(item => {
     const kind = item.kind === 'song' ? 'songs' : item.kind === 'playlist' ? 'playlists' : item.kind === 'album' ? 'albums' : 'artists';
-    const liked = collection.snapshot()[kind].includes(item.id);
+    const liked = library[kind].includes(item.id);
     return <article className="music-card" style={coverStyle(item.accent)} key={item.id} data-kind={item.kind}>
       <div className="cover-wrap"><Artwork art={item.art} label={item.artist} title={item.title}/>
         <a className="cover-link" href={detailPath(item)} aria-label={`查看 ${item.title} 的详情`}/>

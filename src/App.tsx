@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useState } from 'react';
+import { StrictMode, useEffect, useState, useSyncExternalStore } from 'react';
 import { useRoute } from './app/router';
 import { MusicProviders } from './app/services';
 import { Sidebar } from './ui/Sidebar';
@@ -23,14 +23,15 @@ function Shell(actions: PlaybackActions) {
   const route = useRoute(); const [menu, setMenu] = useState(false); const [sheet, setSheet] = useState(false);
   const [dialog, setDialog] = useState<'login' | 'qr' | null>(null); const [toastText, setToastText] = useState('');
   const { collection } = useServices();
-  useEffect(() => { document.body.classList.toggle('reduce-motion', collection.snapshot().preferences.reduceMotion); }, [collection]);
+  const library = useSyncExternalStore(collection.subscribe, collection.snapshot, collection.snapshot);
+  useEffect(() => { document.body.classList.toggle('reduce-motion', library.preferences.reduceMotion); }, [library.preferences.reduceMotion]);
   useEffect(() => { if (!toastText) return; const timer = setTimeout(() => setToastText(''), 4200); return () => clearTimeout(timer); }, [toastText]);
   useEffect(() => { window.scrollTo({ top: 0 }); document.body.classList.remove('modal-open'); }, [route]);
   return <PlaybackShellContext.Provider value={actions}><div className="app-shell">
     <a className="top-skip" href="#content">跳至页面内容</a>
-    <Sidebar route={route} close={() => setMenu(false)} login={() => setDialog('login')} qr={() => setDialog('qr')}/>
+    <Sidebar route={route} open={menu} close={() => setMenu(false)} login={() => { setMenu(false); setDialog('login'); }} qr={() => { setMenu(false); setDialog('qr'); }}/>
     {menu && <div className="mobile-scrim" aria-hidden="true" onClick={() => setMenu(false)}/>}
-    <div className="app-column"><Topbar route={route} menu={menu} openMenu={() => setMenu(true)} login={() => setDialog('login')} qr={() => setDialog('qr')} toast={setToastText}/>
+    <div className="app-column"><Topbar route={route} menu={menu} openMenu={() => setMenu(open => !open)} login={() => setDialog('login')} qr={() => setDialog('qr')} toast={setToastText}/>
       {route.page === 'home' ? <Home/> : route.page === 'discover' ? <Discover/> : route.page === 'radio' ? <Radio/> :
       route.page === 'mine' ? <MyMusic/> : route.page === 'playlists' || route.page === 'albums' || route.page === 'artists' ? <Collections type={route.page}/> :
       route.page === 'results' ? <Results query={route.query}/> : route.page === 'genre' ? <Genre genre={route.genre}/> :

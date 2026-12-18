@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import { Icon } from './Icons';
 import type { Route } from '../app/router';
 import { routeHash } from '../app/router';
@@ -14,10 +15,11 @@ const secondary: { page: Route['page']; name: string; icon: string; text: string
   { page: 'albums', name: '专辑', icon: '◉', text: '一张唱片，一个世界' },
   { page: 'artists', name: '歌手', icon: '♙', text: '与音乐人再次相遇' },
 ];
-export function Sidebar({ route, close, login, qr }: { route: Route; close: () => void; login: () => void; qr: () => void }) {
-  const library = useServices().collection.snapshot();
+export function Sidebar({ route, open, close, login, qr }: { route: Route; open: boolean; close: () => void; login: () => void; qr: () => void }) {
+  const collection = useServices().collection;
+  const library = useSyncExternalStore(collection.subscribe, collection.snapshot, collection.snapshot);
   return (
-    <aside className="sidebar" aria-label="音乐导航">
+    <aside className={`sidebar ${open ? 'open' : ''}`} aria-label="音乐导航">
       <a className="logo" href="#/" aria-label="回声音乐，首页" onClick={close}><span className="logo-mark"><Icon name="music" size={29} strokeWidth={2}/></span><span><b>回声音乐</b><span className="logo-latin">ECHO MUSIC</span></span></a>
       <div className="side-members"><button className="side-join" onClick={() => login()}><Icon name="user" size={16}/> 登录，开启专属推荐</button><button className="side-join-vip" onClick={() => qr()}><Icon name="wave" size={16}/> 激活会员 <Icon name="arrow" size={11}/></button></div>
       <nav className="side-nav">

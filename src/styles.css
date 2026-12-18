@@ -27,7 +27,7 @@ input[type="search"]::-webkit-search-cancel-button { cursor: pointer; }
 .eyebrow { margin: 0; color: #586654; font-size: 10px; font-weight: 700; line-height: 17px; letter-spacing: 1.6px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
 .app-shell { display: grid; grid-template-columns: var(--sidebar) minmax(0, 1fr); min-height: 100vh; padding-bottom: var(--dock); }
-.app-column { min-width: 0; min-height: calc(100vh - var(--dock)); display: flex; flex-direction: column; }
+.app-column { grid-column: 2; min-width: 0; min-height: calc(100vh - var(--dock)); display: flex; flex-direction: column; }
 .content { flex: 1; min-width: 0; width: 100%; max-width: 1536px; margin: 0 auto; padding: 24px 40px 36px; }
 .content:focus { outline: none; }
 .top-skip { position: fixed; top: -50px; left: 18px; z-index: 100; background: #213715; color: #fff; border-radius: 6px; padding: 9px 16px; }

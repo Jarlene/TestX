@@ -11,7 +11,8 @@ export function PlayerDock() {
   const collection = useCollection();
   const { play, subscribe, read } = usePlaybackActions();
   const state = useSyncExternalStore(subscribe, read, read);
-  const liked = collection.snapshot().songs.includes(state.trackId ?? '');
+  const library = useSyncExternalStore(collection.subscribe, collection.snapshot, collection.snapshot);
+  const liked = library.songs.includes(state.trackId ?? '');
   const item = state.trackId ? byId(state.trackId) : undefined;
   const pending = state.phase === 'checking' || state.phase === 'stopping';
   const idle = !pending; const intent = visibleAction(state.phase, state.trackId, state.phase === 'error' ? state.failedId : null);
